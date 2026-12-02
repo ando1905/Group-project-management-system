@@ -2,6 +2,10 @@
 
 Ứng dụng web quản lý đồ án nhóm dành cho sinh viên (React + Express + PostgreSQL + Google Gemini AI), được thiết kế theo đặc tả tại [docs/spec.md](docs/spec.md) và kế hoạch triển khai tại [docs/plan.md](docs/plan.md).
 
+## Hệ thống đang chạy (Live)
+- **Web App (Vercel):** https://group-project-management-system.vercel.app
+- **Backend API Health (Render + PostgreSQL):** https://gpms-api-bfrx.onrender.com/api/health
+
 ## Tính năng nổi bật (MVP)
 - **Loại đồ án & Mẫu quy trình (Project Presets):** Hỗ trợ 4 chế độ (*Phần mềm, Nghiên cứu khoa học, Thuyết trình/Tiểu luận, Cơ bản tự chỉnh*) — tự động gợi ý nhãn 5 cột Kanban, công cụ thường dùng, nội quy nhóm và ngữ cảnh AI mà không làm mất dữ liệu task hiện có.
 - **Bảng công việc (Kanban 5 cột kéo-thả & Backlog):** Phân công thành viên, Milestone có thanh tiến độ tự động, hạn hoàn thành (`due_date`), bình luận và **Nhật ký công cụ & mục đích sử dụng** trên từng task.
