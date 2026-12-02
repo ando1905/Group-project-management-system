@@ -15,6 +15,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { ConfirmModal } from '../components/common/ConfirmModal';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { useAuth } from '../context/AuthContext';
@@ -37,7 +38,16 @@ export default function ProjectSettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
+  const [projectName, setProjectName] = useState(project?.name ?? '');
+  const [projectDesc, setProjectDesc] = useState(project?.description ?? '');
   const [projectType, setProjectType] = useState<ProjectType>(project?.projectType ?? 'SOFTWARE');
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmText: string;
+    danger?: boolean;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
   const [kanbanLabels, setKanbanLabels] = useState<Record<TaskStatus, string>>(
     project?.kanbanLabels ?? {
       BACKLOG: 'Backlog',
@@ -68,13 +78,20 @@ export default function ProjectSettingsPage() {
     setTimeout(() => setCopiedInvite(false), 2500);
   };
 
-  const handleRegenerateInvite = async () => {
+  const handleRegenerateInvite = () => {
     if (!project || !isLeader) return;
-    if (!confirm('Tạo lại link mời mới? Link mời cũ sẽ không còn dùng được.')) return;
-    await apiFetch(`/api/projects/${project.id}/regenerate-invite`, { method: 'POST' });
-    await refreshProject();
-    setSavedMsg('Đã tạo link mời dự án mới thành công!');
-    setTimeout(() => setSavedMsg(null), 3500);
+    setConfirmState({
+      title: 'Tạo lại link mời dự án',
+      description: 'Tạo lại link mời mới? Link mời cũ sẽ ngừng hoạt động ngay lập tức.',
+      confirmText: 'Tạo link mới',
+      danger: false,
+      onConfirm: async () => {
+        await apiFetch(`/api/projects/${project.id}/regenerate-invite`, { method: 'POST' });
+        await refreshProject();
+        setSavedMsg('Đã tạo link mời dự án mới thành công!');
+        setTimeout(() => setSavedMsg(null), 3500);
+      },
+    });
   };
 
   const handleToggleMemberRole = async (memberId: string, currentRole: 'LEADER' | 'MEMBER') => {
@@ -94,54 +111,69 @@ export default function ProjectSettingsPage() {
     }
   };
 
-  const handleRemoveMember = async (memberId: string, memberName: string) => {
+  const handleRemoveMember = (memberId: string, memberName: string) => {
     if (!project || !isLeader) return;
-    if (!confirm(`Xóa "${memberName}" khỏi dự án này?`)) return;
-    setError(null);
-    try {
-      await apiFetch(`/api/projects/${project.id}/members/${memberId}`, {
-        method: 'DELETE',
-      });
-      await selectProject(project.id);
-      setSavedMsg(`Đã xóa ${memberName} khỏi dự án.`);
-      setTimeout(() => setSavedMsg(null), 3000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể xóa thành viên');
-    }
+    setConfirmState({
+      title: 'Xóa thành viên khỏi dự án',
+      description: `Bạn chắc chắn muốn xóa "${memberName}" khỏi dự án? Các công việc đang giao cho họ sẽ chuyển về Chưa phân công.`,
+      confirmText: 'Xóa thành viên',
+      danger: true,
+      onConfirm: async () => {
+        setError(null);
+        try {
+          await apiFetch(`/api/projects/${project.id}/members/${memberId}`, {
+            method: 'DELETE',
+          });
+          await selectProject(project.id);
+          setSavedMsg(`Đã xóa ${memberName} khỏi dự án.`);
+          setTimeout(() => setSavedMsg(null), 3000);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Không thể xóa thành viên');
+        }
+      },
+    });
   };
 
-  const handleLeaveProject = async () => {
+  const handleLeaveProject = () => {
     if (!project) return;
-    if (!confirm(`Bạn chắc chắn muốn rời khỏi dự án "${project.name}"?`)) return;
-    setError(null);
-    try {
-      await apiFetch(`/api/projects/${project.id}/leave`, { method: 'POST' });
-      clearActiveProject();
-      await refreshProjects();
-      navigate('/projects', { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể rời dự án');
-    }
+    setConfirmState({
+      title: 'Rời khỏi dự án',
+      description: `Bạn chắc chắn muốn rời khỏi dự án "${project.name}"?`,
+      confirmText: 'Rời dự án',
+      danger: true,
+      onConfirm: async () => {
+        setError(null);
+        try {
+          await apiFetch(`/api/projects/${project.id}/leave`, { method: 'POST' });
+          clearActiveProject();
+          await refreshProjects();
+          navigate('/projects', { replace: true });
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Không thể rời dự án');
+        }
+      },
+    });
   };
 
-  const handleDeleteProject = async () => {
+  const handleDeleteProject = () => {
     if (!project || !isLeader) return;
-    if (
-      !confirm(
-        `XÓA VĨNH VIỄN dự án "${project.name}" cùng toàn bộ task, milestone, nội quy và báo cáo? Thao tác này không thể hoàn tác.`
-      )
-    ) {
-      return;
-    }
-    setError(null);
-    try {
-      await apiFetch(`/api/projects/${project.id}`, { method: 'DELETE' });
-      clearActiveProject();
-      await refreshProjects();
-      navigate('/projects', { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể xóa dự án');
-    }
+    setConfirmState({
+      title: 'Xóa vĩnh viễn dự án',
+      description: `XÓA VĨNH VIỄN dự án "${project.name}" cùng toàn bộ task, milestone, nội quy, đánh giá và báo cáo? Thao tác này không thể hoàn tác.`,
+      confirmText: 'Xóa dự án',
+      danger: true,
+      onConfirm: async () => {
+        setError(null);
+        try {
+          await apiFetch(`/api/projects/${project.id}`, { method: 'DELETE' });
+          clearActiveProject();
+          await refreshProjects();
+          navigate('/projects', { replace: true });
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Không thể xóa dự án');
+        }
+      },
+    });
   };
 
   useEffect(() => {
@@ -153,6 +185,8 @@ export default function ProjectSettingsPage() {
 
   useEffect(() => {
     if (project) {
+      setProjectName(project.name);
+      setProjectDesc(project.description);
       setProjectType(project.projectType);
       setKanbanLabels(project.kanbanLabels);
       setRecommendedTools(project.recommendedTools);
@@ -178,6 +212,8 @@ export default function ProjectSettingsPage() {
       await apiFetch('/api/project', {
         method: 'PATCH',
         body: JSON.stringify({
+          name: projectName.trim() || project?.name,
+          description: projectDesc,
           projectType,
           kanbanLabels,
           recommendedTools,
@@ -283,6 +319,39 @@ export default function ProjectSettingsPage() {
       )}
 
       <form onSubmit={handleSave} className="space-y-6">
+        {/* Project Basic Info (Name & Description) */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+          <h2 className="text-sm font-bold text-slate-900">Thông tin chung của dự án</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Tên dự án *
+              </label>
+              <input
+                type="text"
+                required
+                disabled={!isLeader}
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mô tả dự án
+              </label>
+              <input
+                type="text"
+                disabled={!isLeader}
+                value={projectDesc}
+                onChange={(e) => setProjectDesc(e.target.value)}
+                placeholder="Mục tiêu, môn học hoặc ghi chú chung của đồ án..."
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Preset Selector Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {presets.map((p) => {
@@ -551,6 +620,20 @@ export default function ProjectSettingsPage() {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description ?? ''}
+        confirmText={confirmState?.confirmText ?? 'Xác nhận'}
+        danger={confirmState?.danger ?? true}
+        onConfirm={async () => {
+          const fn = confirmState?.onConfirm;
+          setConfirmState(null);
+          if (fn) await fn();
+        }}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   );
 }

@@ -42,6 +42,40 @@ const createToolUsageSchema = z.object({
   resultNote: z.string().max(1500).nullable().optional(),
 });
 
+const createSubtaskSchema = z.object({
+  title: z.string().trim().min(1, 'Vui lòng nhập nội dung việc con').max(255),
+});
+
+const updateSubtaskSchema = z.object({
+  title: z.string().trim().min(1).max(255).optional(),
+  isDone: z.boolean().optional(),
+});
+
+async function assertTaskRelationsInProject(
+  projectId: string,
+  milestoneId?: string | null,
+  assigneeId?: string | null
+) {
+  if (milestoneId) {
+    const ms = await prisma.milestone.findFirst({
+      where: { id: milestoneId, projectId },
+      select: { id: true },
+    });
+    if (!ms) {
+      throw new AppError(400, 'INVALID_MILESTONE', 'Milestone không thuộc dự án này');
+    }
+  }
+  if (assigneeId) {
+    const member = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: assigneeId } },
+      select: { id: true },
+    });
+    if (!member) {
+      throw new AppError(400, 'INVALID_ASSIGNEE', 'Người phụ trách không thuộc dự án này');
+    }
+  }
+}
+
 const userChipSelect = {
   id: true,
   name: true,
@@ -62,6 +96,9 @@ const taskDetailInclude = {
   toolUsages: {
     include: { user: { select: userChipSelect } },
     orderBy: { createdAt: 'desc' as const },
+  },
+  subtasks: {
+    orderBy: [{ position: 'asc' as const }, { createdAt: 'asc' as const }],
   },
 };
 
@@ -126,6 +163,7 @@ taskRouter.get(
       include: {
         assignee: { select: userChipSelect },
         milestone: { select: { id: true, title: true, status: true } },
+        subtasks: { select: { id: true, isDone: true } },
         _count: { select: { comments: true, toolUsages: true } },
       },
       orderBy: [{ status: 'asc' }, { position: 'asc' }, { createdAt: 'desc' }],
@@ -154,6 +192,8 @@ taskRouter.post(
         'Thành viên chỉ có thể tự nhận task cho bản thân hoặc để trống người phụ trách'
       );
     }
+
+    await assertTaskRelationsInProject(project.id, body.milestoneId, body.assigneeId);
 
     const task = await prisma.$transaction(async (tx) => {
       const created = await tx.task.create({
@@ -232,6 +272,12 @@ taskRouter.patch(
         'Bạn chỉ có quyền cập nhật công việc được giao cho mình hoặc do mình tạo'
       );
     }
+
+    await assertTaskRelationsInProject(
+      project.id,
+      body.milestoneId !== undefined ? body.milestoneId : undefined,
+      body.assigneeId !== undefined ? body.assigneeId : undefined
+    );
 
     const nextStatus = body.status ?? existing.status;
     let nextCompletedAt: Date | null | undefined = undefined;
@@ -535,6 +581,90 @@ taskRouter.delete(
     }
 
     await prisma.taskToolUsage.delete({ where: { id: usageId } });
+    res.json({ deleted: true });
+  })
+);
+
+taskRouter.post(
+  '/tasks/:id/subtasks',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = createSubtaskSchema.parse(req.body);
+    const id = String(req.params.id);
+    const project = await getDefaultProject(req);
+    const task = await prisma.task.findFirst({
+      where: { id, projectId: project.id },
+    });
+    if (!task) {
+      throw new AppError(404, 'TASK_NOT_FOUND', 'Không tìm thấy công việc');
+    }
+    if (!canMemberModifyTask(req.user!, task)) {
+      throw new AppError(403, 'FORBIDDEN', 'Bạn chỉ có thể thêm việc con cho công việc của mình');
+    }
+
+    const count = await prisma.taskSubtask.count({ where: { taskId: task.id } });
+    const created = await prisma.taskSubtask.create({
+      data: {
+        taskId: task.id,
+        title: body.title,
+        position: count,
+      },
+    });
+    res.status(201).json(created);
+  })
+);
+
+taskRouter.patch(
+  '/tasks/:id/subtasks/:subtaskId',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = updateSubtaskSchema.parse(req.body);
+    const taskId = String(req.params.id);
+    const subtaskId = String(req.params.subtaskId);
+    const project = await getDefaultProject(req);
+
+    const subtask = await prisma.taskSubtask.findFirst({
+      where: { id: subtaskId, taskId, task: { projectId: project.id } },
+      include: { task: { select: { assigneeId: true, createdById: true } } },
+    });
+    if (!subtask) {
+      throw new AppError(404, 'SUBTASK_NOT_FOUND', 'Không tìm thấy việc con');
+    }
+    if (!canMemberModifyTask(req.user!, subtask.task)) {
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền cập nhật việc con này');
+    }
+
+    const updated = await prisma.taskSubtask.update({
+      where: { id: subtaskId },
+      data: {
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.isDone !== undefined ? { isDone: body.isDone } : {}),
+      },
+    });
+    res.json(updated);
+  })
+);
+
+taskRouter.delete(
+  '/tasks/:id/subtasks/:subtaskId',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const taskId = String(req.params.id);
+    const subtaskId = String(req.params.subtaskId);
+    const project = await getDefaultProject(req);
+
+    const subtask = await prisma.taskSubtask.findFirst({
+      where: { id: subtaskId, taskId, task: { projectId: project.id } },
+      include: { task: { select: { assigneeId: true, createdById: true } } },
+    });
+    if (!subtask) {
+      throw new AppError(404, 'SUBTASK_NOT_FOUND', 'Không tìm thấy việc con');
+    }
+    if (!canMemberModifyTask(req.user!, subtask.task)) {
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền xóa việc con này');
+    }
+
+    await prisma.taskSubtask.delete({ where: { id: subtaskId } });
     res.json({ deleted: true });
   })
 );

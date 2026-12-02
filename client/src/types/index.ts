@@ -93,6 +93,31 @@ export interface MilestoneItem {
   progressPercent: number;
 }
 
+export interface GlobalDeadlineItem {
+  id: string;
+  kind: 'PROJECT' | 'TASK';
+  projectId: string;
+  projectName: string;
+  title: string;
+  dueDate: string;
+  bucket: 'OVERDUE' | 'TODAY' | 'UPCOMING' | 'LATER';
+}
+
+export interface GlobalDeadlinesResponse {
+  total: number;
+  overdueCount: number;
+  upcomingCount: number;
+  items: GlobalDeadlineItem[];
+}
+
+export interface TaskSubtask {
+  id: string;
+  taskId?: string;
+  title: string;
+  isDone: boolean;
+  position?: number;
+}
+
 export interface TaskListItem {
   id: string;
   projectId: string;
@@ -108,6 +133,7 @@ export interface TaskListItem {
   position: number;
   assignee: UserSummary | null;
   milestone: { id: string; title: string; status: MilestoneStatus } | null;
+  subtasks?: Array<{ id: string; isDone: boolean }>;
   _count: { comments: number; toolUsages: number };
 }
 
@@ -130,10 +156,11 @@ export interface TaskToolUsage {
   user: UserSummary;
 }
 
-export interface TaskDetail extends Omit<TaskListItem, '_count'> {
+export interface TaskDetail extends Omit<TaskListItem, '_count' | 'subtasks'> {
   createdBy: UserSummary;
   comments: TaskComment[];
   toolUsages: TaskToolUsage[];
+  subtasks: TaskSubtask[];
 }
 
 export interface ProjectRuleItem {

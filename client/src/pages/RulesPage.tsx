@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { ConfirmModal } from '../components/common/ConfirmModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
@@ -30,6 +31,7 @@ export default function RulesPage() {
   const [category, setCategory] = useState<RuleCategory>('GENERAL');
   const [severity, setSeverity] = useState<RuleSeverity>('REQUIRED');
   const [isPinned, setIsPinned] = useState(true);
+  const [deletingRule, setDeletingRule] = useState<ProjectRuleItem | null>(null);
 
   const loadRules = useCallback(async () => {
     setError(null);
@@ -94,8 +96,10 @@ export default function RulesPage() {
     await loadRules();
   };
 
-  const handleDelete = async (ruleId: string) => {
-    if (!confirm('Xóa nội quy này?')) return;
+  const handleDelete = async () => {
+    if (!deletingRule) return;
+    const ruleId = deletingRule.id;
+    setDeletingRule(null);
     await apiFetch(`/api/rules/${ruleId}`, { method: 'DELETE' });
     await loadRules();
   };
@@ -256,7 +260,7 @@ export default function RulesPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(r.id)}
+                        onClick={() => setDeletingRule(r)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                         title="Xóa nội quy"
                       >
@@ -301,6 +305,15 @@ export default function RulesPage() {
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deletingRule)}
+        title="Xóa nội quy nhóm"
+        description={`Bạn chắc chắn muốn xóa nội quy "${deletingRule?.title ?? ''}"?`}
+        confirmText="Xóa nội quy"
+        onConfirm={handleDelete}
+        onCancel={() => setDeletingRule(null)}
+      />
     </div>
   );
 }

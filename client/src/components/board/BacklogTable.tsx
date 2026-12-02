@@ -1,4 +1,4 @@
-import { AlertCircle, MessageSquare, Wrench } from 'lucide-react';
+import { AlertCircle, MessageSquare, Wrench, CheckSquare } from 'lucide-react';
 import type { TaskListItem, TaskStatus } from '../../types';
 
 export function BacklogTable({
@@ -70,6 +70,12 @@ export function BacklogTable({
                   <span className="inline-flex items-center gap-1">
                     <Wrench className="w-3.5 h-3.5" /> {t._count.toolUsages}
                   </span>
+                  {t.subtasks && t.subtasks.length > 0 && (
+                    <span className="inline-flex items-center gap-1 ml-2 text-emerald-700 font-semibold">
+                      <CheckSquare className="w-3.5 h-3.5" />
+                      {t.subtasks.filter((s) => s.isDone).length}/{t.subtasks.length}
+                    </span>
+                  )}
                 </td>
               </tr>
             );

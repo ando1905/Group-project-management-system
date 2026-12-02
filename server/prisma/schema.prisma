@@ -196,11 +196,26 @@ model Task {
   comments   Comment[]
   toolUsages TaskToolUsage[]
   reminders  Reminder[]
+  subtasks   TaskSubtask[]
 
   @@index([projectId, status, dueDate])
   @@index([projectId, milestoneId, status])
   @@index([projectId, assigneeId, status])
   @@map("tasks")
+}
+
+model TaskSubtask {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  title     String   @db.VarChar(255)
+  isDone    Boolean  @default(false) @map("is_done")
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, position])
+  @@map("task_subtasks")
 }
 
 model Comment {

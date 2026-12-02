@@ -9,9 +9,11 @@ import {
   Plus,
   Pencil,
   Check,
+  CheckSquare,
 } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { LinkifiedText } from '../common/LinkifiedText';
 import type {
   MilestoneItem,
@@ -58,6 +60,10 @@ export function TaskDetailDrawer({
   const [editingContent, setEditingContent] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
+
+  // Subtask & Delete confirmation state
+  const [subtaskText, setSubtaskText] = useState('');
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const loadTask = useCallback(async () => {
     setLoading(true);
@@ -166,8 +172,47 @@ export function TaskDetailDrawer({
     }
   };
 
+  const handleAddSubtask = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!subtaskText.trim()) return;
+    try {
+      await apiFetch(`/api/tasks/${taskId}/subtasks`, {
+        method: 'POST',
+        body: JSON.stringify({ title: subtaskText.trim() }),
+      });
+      setSubtaskText('');
+      await loadTask();
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể thêm việc con');
+    }
+  };
+
+  const handleToggleSubtask = async (subtaskId: string, isDone: boolean) => {
+    try {
+      await apiFetch(`/api/tasks/${taskId}/subtasks/${subtaskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isDone: !isDone }),
+      });
+      await loadTask();
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể cập nhật việc con');
+    }
+  };
+
+  const handleDeleteSubtask = async (subtaskId: string) => {
+    try {
+      await apiFetch(`/api/tasks/${taskId}/subtasks/${subtaskId}`, { method: 'DELETE' });
+      await loadTask();
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa việc con');
+    }
+  };
+
   const handleDeleteTask = async () => {
-    if (!confirm('Xác nhận xóa công việc này?')) return;
+    setConfirmDeleteOpen(false);
     try {
       await apiFetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
       onUpdated();
@@ -203,7 +248,7 @@ export function TaskDetailDrawer({
             {isLeader && task && (
               <button
                 type="button"
-                onClick={handleDeleteTask}
+                onClick={() => setConfirmDeleteOpen(true)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                 title="Xóa công việc"
               >
@@ -450,6 +495,90 @@ export function TaskDetailDrawer({
                 </div>
               )}
 
+              {/* Subtasks Checklist Section */}
+              <section className="space-y-3 border-t border-slate-200 pt-5">
+                {(() => {
+                  const total = task.subtasks?.length ?? 0;
+                  const done = task.subtasks?.filter((s) => s.isDone).length ?? 0;
+                  const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+                  return (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                          <CheckSquare className="w-4 h-4 text-indigo-600" />
+                          Checklist việc con ({done}/{total})
+                        </h3>
+                        {total > 0 && (
+                          <span className="text-xs font-bold text-indigo-700">{pct}%</span>
+                        )}
+                      </div>
+                      {total > 0 && (
+                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-emerald-500 rounded-full transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+
+                <div className="space-y-1.5">
+                  {(task.subtasks ?? []).map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white"
+                    >
+                      <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          disabled={!canModify}
+                          checked={s.isDone}
+                          onChange={() => handleToggleSubtask(s.id, s.isDone)}
+                          className="rounded text-emerald-600"
+                        />
+                        <span
+                          className={`truncate ${
+                            s.isDone ? 'line-through text-slate-400' : 'text-slate-800'
+                          }`}
+                        >
+                          {s.title}
+                        </span>
+                      </label>
+                      {canModify && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSubtask(s.id)}
+                          className="text-slate-400 hover:text-rose-600"
+                          title="Xóa việc con"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {canModify && (
+                  <form onSubmit={handleAddSubtask} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="+ Thêm việc con..."
+                      value={subtaskText}
+                      onChange={(e) => setSubtaskText(e.target.value)}
+                      className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                    >
+                      Thêm
+                    </button>
+                  </form>
+                )}
+              </section>
+
               {/* Tool Usage Section */}
               <section className="space-y-3 border-t border-slate-200 pt-5">
                 <div className="flex items-center justify-between">
@@ -617,6 +746,15 @@ export function TaskDetailDrawer({
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmDeleteOpen}
+        title="Xóa công việc"
+        description={`Bạn chắc chắn muốn xóa công việc "${task?.title ?? ''}"? Thao tác này không thể hoàn tác.`}
+        confirmText="Xóa công việc"
+        onConfirm={handleDeleteTask}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </div>
   );
 }

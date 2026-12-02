@@ -161,6 +161,60 @@ describe('Multi-Project & Invite Link Flow', () => {
       .send({ title: 'Task bí mật của Alice' });
     expect(aliceTask.status).toBe(201);
 
+    // A3: Reject assigning a non-member (Charlie) to Alice's project task
+    const charlieUser = await prisma.user.findUniqueOrThrow({ where: { email: 'charlie.mp@student.edu.vn' } });
+    const badAssign = await request(app)
+      .patch(`/api/tasks/${aliceTask.body.id}`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .set('X-Project-Id', projectId)
+      .send({ assigneeId: charlieUser.id });
+    expect(badAssign.status).toBe(400);
+
+    // B2: Subtasks CRUD on Alice's task
+    const subCreate = await request(app)
+      .post(`/api/tasks/${aliceTask.body.id}/subtasks`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .set('X-Project-Id', projectId)
+      .send({ title: 'Việc con 1' });
+    expect(subCreate.status).toBe(201);
+
+    const subToggle = await request(app)
+      .patch(`/api/tasks/${aliceTask.body.id}/subtasks/${subCreate.body.id}`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .set('X-Project-Id', projectId)
+      .send({ isDone: true });
+    expect(subToggle.status).toBe(200);
+    expect(subToggle.body.isDone).toBe(true);
+
+    const subDel = await request(app)
+      .delete(`/api/tasks/${aliceTask.body.id}/subtasks/${subCreate.body.id}`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .set('X-Project-Id', projectId);
+    expect(subDel.status).toBe(200);
+
+    // A1: Bob (MEMBER) sends MEMBER_TO_LEADER review to Alice (per-project LEADER)
+    const aliceUser = await prisma.user.findUniqueOrThrow({ where: { email: 'alice.mp@student.edu.vn' } });
+    const bobReview = await request(app)
+      .put('/api/reviews')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .set('X-Project-Id', projectId)
+      .send({
+        reviewType: 'MEMBER_TO_LEADER',
+        targetUserId: aliceUser.id,
+        score: 9.0,
+        progressRating: 'ON_TRACK',
+        comment: 'Alice điều phối dự án tự tạo rất tốt!',
+        isAnonymous: true,
+      });
+    expect(bobReview.status).toBe(200);
+
+    // B1: Global deadlines across all projects for Alice
+    const myDeadlines = await request(app)
+      .get('/api/projects/my-deadlines')
+      .set('Authorization', `Bearer ${aliceToken}`);
+    expect(myDeadlines.status).toBe(200);
+    expect(myDeadlines.body.items.some((i: { projectId: string }) => i.projectId === projectId)).toBe(true);
+
     const idorTaskRes = await request(app)
       .get(`/api/tasks/${aliceTask.body.id}`)
       .set('Authorization', `Bearer ${charlieToken}`)

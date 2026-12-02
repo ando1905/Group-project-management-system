@@ -9,7 +9,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Calendar, MessageSquare, Wrench, AlertCircle } from 'lucide-react';
+import { Calendar, MessageSquare, Wrench, AlertCircle, CheckSquare } from 'lucide-react';
 import type { TaskListItem, TaskStatus } from '../../types';
 import { TASK_STATUSES } from '../../types';
 
@@ -95,6 +95,12 @@ function KanbanCard({
             <Wrench className="w-3 h-3" />
             {task._count.toolUsages}
           </span>
+          {task.subtasks && task.subtasks.length > 0 && (
+            <span className="inline-flex items-center gap-0.5 text-emerald-700 font-semibold">
+              <CheckSquare className="w-3 h-3" />
+              {task.subtasks.filter((s) => s.isDone).length}/{task.subtasks.length}
+            </span>
+          )}
         </div>
 
         {task.assignee ? (

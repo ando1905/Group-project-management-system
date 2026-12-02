@@ -6,6 +6,7 @@ import { BacklogTable } from '../components/board/BacklogTable';
 import { KanbanBoard } from '../components/board/KanbanBoard';
 import { TaskDetailDrawer } from '../components/board/TaskDetailDrawer';
 import { TaskFormModal } from '../components/board/TaskFormModal';
+import { ConfirmModal } from '../components/common/ConfirmModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
@@ -38,6 +39,7 @@ export default function BoardPage() {
   const [msTitle, setMsTitle] = useState('');
   const [msDue, setMsDue] = useState('');
   const [msStatus, setMsStatus] = useState<MilestoneStatus>('PLANNED');
+  const [deletingMilestone, setDeletingMilestone] = useState<MilestoneItem | null>(null);
 
   const loadData = useCallback(async () => {
     setError(null);
@@ -134,8 +136,10 @@ export default function BoardPage() {
     setShowMilestoneForm(true);
   };
 
-  const handleDeleteMilestone = async (m: MilestoneItem) => {
-    if (!confirm(`Xóa Milestone "${m.title}"? Các công việc bên trong sẽ không bị xóa.`)) return;
+  const handleDeleteMilestone = async () => {
+    if (!deletingMilestone) return;
+    const m = deletingMilestone;
+    setDeletingMilestone(null);
     try {
       await apiFetch(`/api/milestones/${m.id}`, { method: 'DELETE' });
       if (milestoneFilter === m.id) setMilestoneFilter('');
@@ -302,7 +306,7 @@ export default function BoardPage() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDeleteMilestone(m);
+                        setDeletingMilestone(m);
                       }}
                       className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                       title="Xóa Milestone"
@@ -442,6 +446,15 @@ export default function BoardPage() {
           onUpdated={loadData}
         />
       )}
+
+      <ConfirmModal
+        open={Boolean(deletingMilestone)}
+        title="Xóa Milestone"
+        description={`Bạn chắc chắn muốn xóa Milestone "${deletingMilestone?.title ?? ''}"? Các công việc bên trong sẽ được giữ nguyên.`}
+        confirmText="Xóa Milestone"
+        onConfirm={handleDeleteMilestone}
+        onCancel={() => setDeletingMilestone(null)}
+      />
     </div>
   );
 }

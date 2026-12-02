@@ -25,11 +25,16 @@ import {
   StickyNote,
   ArrowUpDown,
   AlertCircle,
+  Search,
+  CalendarClock,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { LinkifiedText } from '../components/common/LinkifiedText';
 import { useAuth } from '../context/AuthContext';
 import type {
+  GlobalDeadlinesResponse,
   ProjectConfig,
   ProjectListItem,
   ProjectPreset,
@@ -291,6 +296,10 @@ export default function ProjectsHubPage() {
 
   const [localProjects, setLocalProjects] = useState<ProjectListItem[]>(projects);
   const [sortByDue, setSortByDue] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<string>('');
+  const [deadlines, setDeadlines] = useState<GlobalDeadlinesResponse | null>(null);
+  const [showDeadlines, setShowDeadlines] = useState(false);
   const [presets, setPresets] = useState<ProjectPreset[]>([]);
   const [joinInput, setJoinInput] = useState('');
   const [joining, setJoining] = useState(false);
@@ -322,15 +331,35 @@ export default function ProjectsHubPage() {
     setLocalProjects(projects);
   }, [projects]);
 
+  const loadDeadlines = () => {
+    apiFetch<GlobalDeadlinesResponse>('/api/projects/my-deadlines')
+      .then((res) => {
+        setDeadlines(res);
+        if (res.overdueCount > 0 || res.upcomingCount > 0) {
+          setShowDeadlines(true);
+        }
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     refreshProjects().catch(() => {});
+    loadDeadlines();
     apiFetch<ProjectPreset[]>('/api/project/presets')
       .then(setPresets)
       .catch(() => {});
   }, [refreshProjects]);
 
   const sortedProjects = useMemo(() => {
-    const copy = [...localProjects];
+    const q = searchQuery.trim().toLowerCase();
+    const copy = localProjects.filter((p) => {
+      if (typeFilter && p.projectType !== typeFilter) return false;
+      if (q) {
+        const hay = `${p.name} ${p.description} ${p.myNotes}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
     if (sortByDue) {
       copy.sort((a, b) => {
         if (a.myDueDate && b.myDueDate) {
@@ -342,7 +371,7 @@ export default function ProjectsHubPage() {
       });
     }
     return copy;
-  }, [localProjects, sortByDue]);
+  }, [localProjects, sortByDue, searchQuery, typeFilter]);
 
   const buildInviteUrl = (code: string) => `${window.location.origin}/join/${code}`;
 
@@ -458,6 +487,7 @@ export default function ProjectsHubPage() {
       });
       setEditingProject(null);
       await refreshProjects();
+      loadDeadlines();
     } finally {
       setSavingPrefs(false);
     }
@@ -548,6 +578,85 @@ export default function ProjectsHubPage() {
           {joinError && <p className="text-xs text-rose-600 font-medium">{joinError}</p>}
         </div>
 
+        {/* Global Deadlines Across All Projects (B1) */}
+        {deadlines && deadlines.total > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+            <button
+              type="button"
+              onClick={() => setShowDeadlines((v) => !v)}
+              className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-indigo-600" />
+                <span className="text-sm font-bold text-slate-900">
+                  Lịch Deadline tất cả dự án của tôi ({deadlines.total})
+                </span>
+                {deadlines.overdueCount > 0 && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                    {deadlines.overdueCount} quá hạn
+                  </span>
+                )}
+                {deadlines.upcomingCount > 0 && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                    {deadlines.upcomingCount} sắp đến hạn
+                  </span>
+                )}
+              </div>
+              {showDeadlines ? (
+                <ChevronUp className="w-4 h-4 text-slate-500" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-500" />
+              )}
+            </button>
+
+            {showDeadlines && (
+              <div className="border-t border-slate-100 divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                {deadlines.items.map((item) => (
+                  <button
+                    key={`${item.kind}-${item.id}`}
+                    type="button"
+                    onClick={() => handleOpenProject(item.projectId)}
+                    className="w-full text-left px-5 py-2.5 hover:bg-indigo-50/40 flex items-center justify-between gap-3 transition"
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                          item.bucket === 'OVERDUE'
+                            ? 'bg-rose-100 text-rose-700'
+                            : item.bucket === 'TODAY' || item.bucket === 'UPCOMING'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {item.kind === 'PROJECT' ? 'DỰ ÁN' : 'TASK'}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {item.projectName}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-semibold shrink-0 ${
+                        item.bucket === 'OVERDUE'
+                          ? 'text-rose-600'
+                          : item.bucket === 'TODAY' || item.bucket === 'UPCOMING'
+                            ? 'text-amber-700'
+                            : 'text-slate-600'
+                      }`}
+                    >
+                      {new Date(item.dueDate).toLocaleDateString('vi-VN')}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* My Projects 4-Column Priority Board */}
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -561,23 +670,44 @@ export default function ProjectsHubPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Tìm dự án / ghi chú..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs w-48 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+              >
+                <option value="">Tất cả loại</option>
+                <option value="SOFTWARE">Phần mềm</option>
+                <option value="RESEARCH">Nghiên cứu</option>
+                <option value="PRESENTATION">Thuyết trình</option>
+                <option value="CUSTOM">Tự chỉnh</option>
+              </select>
               <button
                 type="button"
                 onClick={() => setSortByDue((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
                   sortByDue
                     ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
                     : 'bg-white border-slate-200 text-slate-600'
                 }`}
               >
                 <ArrowUpDown className="w-3.5 h-3.5" />
-                {sortByDue ? 'Đang xếp theo Deadline gần nhất' : 'Xếp theo ngày tham gia'}
+                {sortByDue ? 'Deadline gần nhất' : 'Mặc định'}
               </button>
               <button
                 type="button"
                 onClick={() => setShowCreate(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm"
               >
                 <Plus className="w-4 h-4" /> Tạo dự án mới
               </button>

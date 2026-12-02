@@ -57,12 +57,18 @@ reviewRouter.put(
       throw new AppError(403, 'FORBIDDEN', 'Chỉ Thành viên mới gửi đánh giá cho Nhóm trưởng');
     }
 
-    const targetUser = await prisma.user.findUnique({ where: { id: body.targetUserId } });
-    if (!targetUser) {
-      throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy người được đánh giá');
+    const targetMembership = await prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: { projectId: project.id, userId: body.targetUserId },
+      },
+      include: { user: true },
+    });
+    if (!targetMembership) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'Người được đánh giá không thuộc dự án này');
     }
-    if (body.reviewType === 'MEMBER_TO_LEADER' && targetUser.role !== 'LEADER') {
-      throw new AppError(400, 'INVALID_TARGET', 'Đối tượng nhận góp ý phải là Nhóm trưởng');
+    const targetUser = targetMembership.user;
+    if (body.reviewType === 'MEMBER_TO_LEADER' && targetMembership.role !== 'LEADER') {
+      throw new AppError(400, 'INVALID_TARGET', 'Đối tượng nhận góp ý phải là Nhóm trưởng của dự án');
     }
 
     const isAnonymous = body.reviewType === 'MEMBER_TO_LEADER' ? body.isAnonymous : false;

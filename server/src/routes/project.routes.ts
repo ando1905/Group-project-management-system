@@ -100,6 +100,82 @@ projectRouter.get(
   })
 );
 
+// Aggregate all upcoming & overdue deadlines across ALL projects the user belongs to
+projectRouter.get(
+  '/projects/my-deadlines',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const now = new Date();
+    const endOfToday = new Date(now);
+    endOfToday.setHours(23, 59, 59, 999);
+    const inThreeDays = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+
+    const memberships = await prisma.projectMember.findMany({
+      where: { userId: req.user!.id },
+      include: {
+        project: { select: { id: true, name: true, projectType: true } },
+      },
+    });
+
+    const projectIds = memberships.map((m) => m.projectId);
+    const myTasks =
+      projectIds.length === 0
+        ? []
+        : await prisma.task.findMany({
+            where: {
+              projectId: { in: projectIds },
+              assigneeId: req.user!.id,
+              status: { not: 'DONE' },
+              dueDate: { not: null },
+            },
+            include: {
+              project: { select: { id: true, name: true, projectType: true } },
+            },
+            orderBy: { dueDate: 'asc' },
+          });
+
+    const classify = (due: Date): 'OVERDUE' | 'TODAY' | 'UPCOMING' | 'LATER' => {
+      if (due.getTime() < now.getTime()) return 'OVERDUE';
+      if (due.getTime() <= endOfToday.getTime()) return 'TODAY';
+      if (due.getTime() <= inThreeDays.getTime()) return 'UPCOMING';
+      return 'LATER';
+    };
+
+    const projectItems = memberships
+      .filter((m) => !m.isCompleted && m.dueDate)
+      .map((m) => ({
+        id: `proj-${m.projectId}`,
+        kind: 'PROJECT' as const,
+        projectId: m.projectId,
+        projectName: m.project.name,
+        title: `Hạn dự án: ${m.project.name}`,
+        dueDate: m.dueDate!,
+        bucket: classify(m.dueDate!),
+      }));
+
+    const taskItems = myTasks.map((t) => ({
+      id: t.id,
+      kind: 'TASK' as const,
+      projectId: t.projectId,
+      projectName: t.project.name,
+      title: t.title,
+      dueDate: t.dueDate!,
+      bucket: classify(t.dueDate!),
+    }));
+
+    const items = [...projectItems, ...taskItems].sort(
+      (a, b) => a.dueDate.getTime() - b.dueDate.getTime()
+    );
+
+    res.json({
+      total: items.length,
+      overdueCount: items.filter((i) => i.bucket === 'OVERDUE').length,
+      upcomingCount: items.filter((i) => i.bucket === 'TODAY' || i.bucket === 'UPCOMING').length,
+      items,
+    });
+  })
+);
+
 // Update personal priority, deadline, notes, and completed state for a project
 projectRouter.patch(
   '/projects/:id/my-preferences',
