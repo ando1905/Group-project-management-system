@@ -13,8 +13,15 @@ interface AuthContextValue {
   user: UserSummary | null;
   users: UserSummary[];
   project: ProjectConfig | null;
+  enableDemoMode: boolean;
   loading: boolean;
   loginWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (input: {
+    name: string;
+    email: string;
+    password: string;
+    jobTitle?: string;
+  }) => Promise<void>;
   loginDemoUser: (userId: string) => Promise<void>;
   logout: () => void;
   refreshProject: () => Promise<void>;
@@ -26,6 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserSummary | null>(null);
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [project, setProject] = useState<ProjectConfig | null>(null);
+  const [enableDemoMode, setEnableDemoMode] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const loadWorkspaceData = useCallback(async () => {
@@ -40,6 +48,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    apiFetch<{ enableDemoMode: boolean }>('/api/auth/config')
+      .then((cfg) => setEnableDemoMode(cfg.enableDemoMode))
+      .catch(() => setEnableDemoMode(false));
+
     const token = getStoredToken();
     if (!token) {
       setLoading(false);
@@ -60,6 +72,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         {
           method: 'POST',
           body: JSON.stringify({ email, password }),
+        }
+      );
+      setStoredToken(res.token);
+      await loadWorkspaceData();
+    },
+    [loadWorkspaceData]
+  );
+
+  const registerWithEmail = useCallback(
+    async (input: { name: string; email: string; password: string; jobTitle?: string }) => {
+      const res = await apiFetch<{ token: string; user: UserSummary }>(
+        '/api/auth/register',
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
         }
       );
       setStoredToken(res.token);
@@ -100,8 +127,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         users,
         project,
+        enableDemoMode,
         loading,
         loginWithEmail,
+        registerWithEmail,
         loginDemoUser,
         logout,
         refreshProject,

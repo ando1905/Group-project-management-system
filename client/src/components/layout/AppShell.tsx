@@ -31,7 +31,7 @@ const NAV_ITEMS = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, users, project, loginDemoUser, logout } = useAuth();
+  const { user, users, project, enableDemoMode, loginDemoUser, logout } = useAuth();
   const location = useLocation();
   const [pinnedRules, setPinnedRules] = useState<ProjectRuleItem[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -153,7 +153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2.5">
             <ReminderBell refreshKey={`${location.pathname}-${user?.id}`} />
 
-            {/* Quick Demo User Switcher */}
+            {/* Profile / Quick Demo User Switcher */}
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
               <div
                 className="w-8 h-8 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0"
@@ -161,20 +161,29 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 {user?.name?.slice(0, 1)}
               </div>
-              <select
-                aria-label="Chuyển nhanh tài khoản demo"
-                value={user?.id ?? ''}
-                onChange={(e) => {
-                  if (e.target.value) loginDemoUser(e.target.value);
-                }}
-                className="text-xs sm:text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} ({u.role === 'LEADER' ? 'Nhóm trưởng' : 'Thành viên'})
-                  </option>
-                ))}
-              </select>
+              {enableDemoMode ? (
+                <select
+                  aria-label="Chuyển nhanh tài khoản demo"
+                  value={user?.id ?? ''}
+                  onChange={(e) => {
+                    if (e.target.value) loginDemoUser(e.target.value);
+                  }}
+                  className="text-xs sm:text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.role === 'LEADER' ? 'Nhóm trưởng' : 'Thành viên'})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="hidden sm:block leading-tight">
+                  <p className="text-xs font-semibold text-slate-900">{user?.name}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {user?.role === 'LEADER' ? 'Nhóm trưởng' : 'Thành viên'}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </header>

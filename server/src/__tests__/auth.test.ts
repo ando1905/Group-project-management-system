@@ -4,7 +4,7 @@ import { app } from '../app.js';
 import { prisma } from '../lib/prisma.js';
 import { seedDatabase } from '../../prisma/seed.js';
 
-describe('Auth & Users API', () => {
+describe('Auth, Registration & Users API', () => {
   let leaderId = '';
   let memberId = '';
 
@@ -19,7 +19,11 @@ describe('Auth & Users API', () => {
     await prisma.$disconnect();
   });
 
-  it('lists demo users publicly without passwordHash', async () => {
+  it('exposes auth config and lists demo users publicly without passwordHash', async () => {
+    const cfgRes = await request(app).get('/api/auth/config');
+    expect(cfgRes.status).toBe(200);
+    expect(cfgRes.body.enableDemoMode).toBeTypeOf('boolean');
+
     const res = await request(app).get('/api/auth/demo-users');
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(4);
@@ -52,6 +56,32 @@ describe('Auth & Users API', () => {
       .post('/api/auth/login')
       .send({ email: 'bao.tq@student.edu.vn', password: 'wrong' });
     expect(badRes.status).toBe(401);
+  });
+
+  it('registers a new real user, rejects duplicate email (409), and allows subsequent login', async () => {
+    const regRes = await request(app).post('/api/auth/register').send({
+      name: 'Vũ Thành Nam',
+      email: 'nam.vt@student.edu.vn',
+      password: 'password123',
+      jobTitle: 'DevOps',
+    });
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.token).toBeTypeOf('string');
+    expect(regRes.body.user.role).toBe('MEMBER');
+
+    const dupRes = await request(app).post('/api/auth/register').send({
+      name: 'Trùng Email',
+      email: 'nam.vt@student.edu.vn',
+      password: 'password123',
+    });
+    expect(dupRes.status).toBe(409);
+
+    const loginNewRes = await request(app).post('/api/auth/login').send({
+      email: 'nam.vt@student.edu.vn',
+      password: 'password123',
+    });
+    expect(loginNewRes.status).toBe(200);
+    expect(loginNewRes.body.user.email).toBe('nam.vt@student.edu.vn');
   });
 
   it('rejects unauthenticated requests to /api/users', async () => {

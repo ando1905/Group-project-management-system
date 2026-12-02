@@ -82,3 +82,30 @@ Trên màn hình Đăng nhập có sẵn khu vực **Chọn nhanh tài khoản D
 | `npm run db:seed` | Nạp lại dữ liệu mẫu demo (idempotent, ngày tháng tự sinh động quanh ngày hiện tại) |
 | `npm test` | Chạy toàn bộ bộ test tích hợp backend (Vitest + Supertest) |
 | `npm run build` | Biên dịch production cho cả `server/` và `client/` |
+
+---
+
+## Triển khai lên Production (Render + Vercel)
+
+Dự án đã tích hợp sẵn **Helmet**, **Rate Limiting**, **CORS theo danh sách domain**, **Đăng ký tài khoản thật (`POST /api/auth/register`)**, cờ **`ENABLE_DEMO_MODE`** và sẵn sàng deploy miễn phí từ repo GitHub của bạn:
+
+### Bước 1 — Deploy Backend + PostgreSQL lên Render (1-click Blueprint)
+1. Truy cập [Render Dashboard](https://dashboard.render.com/) → **New +** → **Blueprint**.
+2. Chọn repo GitHub `ando1905/Group-project-management-system` — Render sẽ tự đọc file [render.yaml](render.yaml) để tạo:
+   - Database PostgreSQL `gpms-db` (gói Free)
+   - Web Service `gpms-api` tự động chạy `npx prisma migrate deploy` khi khởi động
+3. Khi Render hỏi 2 biến môi trường còn thiếu:
+   - `AI_API_KEY`: dán Google Gemini API Key của bạn *(hoặc để trống để dùng Fallback Mode)*.
+   - `CORS_ORIGIN`: tạm điền `http://localhost:5173` rồi cập nhật lại URL Vercel ở Bước 3.
+4. Sau khi deploy xong, kiểm tra `https://<ten-app>.onrender.com/api/health` trả về `{"status":"ok","database":"connected"}`.
+   - *(Tùy chọn nạp dữ liệu mẫu lên Render)*: mở tab **Shell** của service `gpms-api` và chạy `npm run db:seed`, sau đó nếu muốn bật nút chọn nhanh user demo thì đặt `ENABLE_DEMO_MODE=true`. Nếu để mặc định `ENABLE_DEMO_MODE=false` trên DB trống, **người đầu tiên đăng ký tài khoản** sẽ tự động trở thành **Nhóm trưởng (`LEADER`)**.
+
+### Bước 2 — Deploy Frontend lên Vercel
+1. Truy cập [Vercel](https://vercel.com/new) → Import repo `ando1905/Group-project-management-system`.
+2. Cấu hình **Root Directory** = `client` (Vercel tự nhận Vite và đọc [client/vercel.json](client/vercel.json) để hỗ trợ React Router).
+3. Thêm Environment Variable:
+   - `VITE_API_BASE_URL` = `https://<ten-app>.onrender.com` *(không có dấu `/` ở cuối)*.
+4. Bấm **Deploy** để nhận URL công khai `https://<ten-frontend>.vercel.app`.
+
+### Bước 3 — Khóa CORS trên Render
+Quay lại Render → `gpms-api` → **Environment** → cập nhật `CORS_ORIGIN` thành `https://<ten-frontend>.vercel.app` → **Save Changes**. Hệ thống đã sẵn sàng hoạt động thực tế!

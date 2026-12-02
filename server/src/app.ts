@@ -1,5 +1,8 @@
 import cors from 'cors';
 import express from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
+import { allowedCorsOrigins, env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { analyticsRouter } from './routes/analytics.routes.js';
@@ -14,8 +17,50 @@ import { taskRouter } from './routes/task.routes.js';
 
 export const app = express();
 
-app.use(cors());
-app.use(express.json());
+app.set('trust proxy', 1);
+app.use(helmet());
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow non-browser / same-origin requests (health checks, curl, supertest)
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (allowedCorsOrigins.length === 0 && env.NODE_ENV !== 'production') {
+        callback(null, true);
+        return;
+      }
+      if (allowedCorsOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`CORS origin not allowed: ${origin}`));
+    },
+    credentials: true,
+  })
+);
+
+app.use(express.json({ limit: '1mb' }));
+
+if (env.NODE_ENV !== 'test') {
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 300,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: {
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Quá nhiều yêu cầu từ địa chỉ này, vui lòng thử lại sau ít phút.',
+        },
+      },
+    })
+  );
+}
 
 app.get('/api/health', async (_req, res) => {
   try {
@@ -23,6 +68,7 @@ app.get('/api/health', async (_req, res) => {
     res.json({
       status: 'ok',
       database: 'connected',
+      demoMode: env.ENABLE_DEMO_MODE,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
