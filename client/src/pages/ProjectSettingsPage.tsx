@@ -1,0 +1,304 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Settings, CheckCircle2, Lock, Plus, X } from 'lucide-react';
+import { apiFetch } from '../api/client';
+import { ErrorState } from '../components/common/ErrorState';
+import { LoadingState } from '../components/common/LoadingState';
+import { useAuth } from '../context/AuthContext';
+import type {
+  ProjectPreset,
+  ProjectType,
+  RecommendedTool,
+  TaskStatus,
+  ToolCategory,
+} from '../types';
+import { TASK_STATUSES } from '../types';
+
+export default function ProjectSettingsPage() {
+  const { user, project, refreshProject } = useAuth();
+  const isLeader = user?.role === 'LEADER';
+
+  const [presets, setPresets] = useState<ProjectPreset[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  const [projectType, setProjectType] = useState<ProjectType>(project?.projectType ?? 'SOFTWARE');
+  const [kanbanLabels, setKanbanLabels] = useState<Record<TaskStatus, string>>(
+    project?.kanbanLabels ?? {
+      BACKLOG: 'Backlog',
+      TODO: 'To Do',
+      IN_PROGRESS: 'In Progress',
+      IN_REVIEW: 'Review',
+      DONE: 'Done',
+    }
+  );
+  const [recommendedTools, setRecommendedTools] = useState<RecommendedTool[]>(
+    project?.recommendedTools ?? []
+  );
+  const [aiContextNote, setAiContextNote] = useState(project?.aiContextNote ?? '');
+  const [reminderLeadDays, setReminderLeadDays] = useState(project?.reminderLeadDays ?? 3);
+
+  const [newToolName, setNewToolName] = useState('');
+  const [newToolCat, setNewToolCat] = useState<ToolCategory>('AI');
+
+  useEffect(() => {
+    apiFetch<ProjectPreset[]>('/api/project/presets')
+      .then(setPresets)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải danh sách mẫu'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (project) {
+      setProjectType(project.projectType);
+      setKanbanLabels(project.kanbanLabels);
+      setRecommendedTools(project.recommendedTools);
+      setAiContextNote(project.aiContextNote);
+      setReminderLeadDays(project.reminderLeadDays);
+    }
+  }, [project]);
+
+  const handleSelectPreset = (preset: ProjectPreset) => {
+    if (!isLeader) return;
+    setProjectType(preset.type);
+    setKanbanLabels(preset.kanbanLabels);
+    setRecommendedTools(preset.recommendedTools);
+    setAiContextNote(preset.aiContextNote);
+  };
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!isLeader) return;
+    setError(null);
+    setSavedMsg(null);
+    try {
+      await apiFetch('/api/project', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          projectType,
+          kanbanLabels,
+          recommendedTools,
+          aiContextNote,
+          reminderLeadDays,
+        }),
+      });
+      await refreshProject();
+      setSavedMsg('Đã lưu cấu hình dự án & cập nhật nhãn Kanban, công cụ gợi ý thành công!');
+      setTimeout(() => setSavedMsg(null), 4000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lưu cấu hình thất bại');
+    }
+  };
+
+  const addTool = () => {
+    if (!newToolName.trim()) return;
+    setRecommendedTools((prev) => [
+      ...prev,
+      { name: newToolName.trim(), category: newToolCat },
+    ]);
+    setNewToolName('');
+  };
+
+  if (loading) return <LoadingState label="Đang tải cấu hình dự án..." />;
+  if (error) return <ErrorState message={error} />;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <Settings className="w-6 h-6 text-indigo-600" />
+            Cài đặt Dự án & Loại Đồ án (Preset)
+          </h1>
+          <p className="text-sm text-slate-500">
+            Chọn loại đồ án phù hợp để hệ thống gợi ý nhãn cột Kanban, công cụ, nội quy và ngữ cảnh AI — đổi mẫu không làm mất task hiện có.
+          </p>
+        </div>
+      </div>
+
+      {!isLeader && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-center gap-2.5 text-sm text-amber-900">
+          <Lock className="w-4 h-4 shrink-0" />
+          Chỉ <strong>Nhóm trưởng</strong> mới có quyền chỉnh sửa loại dự án và cấu hình quy trình. Bạn đang xem ở chế độ chỉ đọc.
+        </div>
+      )}
+
+      {savedMsg && (
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-2 text-sm text-emerald-800">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          {savedMsg}
+        </div>
+      )}
+
+      <form onSubmit={handleSave} className="space-y-6">
+        {/* Preset Selector Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {presets.map((p) => {
+            const active = projectType === p.type;
+            return (
+              <button
+                key={p.type}
+                type="button"
+                disabled={!isLeader}
+                onClick={() => handleSelectPreset(p)}
+                className={`text-left rounded-2xl p-5 border transition bg-white disabled:cursor-default ${
+                  active
+                    ? 'border-indigo-600 ring-2 ring-indigo-100'
+                    : 'border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-base font-bold text-slate-900">{p.label}</span>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      active ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {p.type}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">{p.description}</p>
+                <div className="flex flex-wrap gap-1 mt-3">
+                  {TASK_STATUSES.map((s) => (
+                    <span
+                      key={s}
+                      className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium"
+                    >
+                      {p.kanbanLabels[s]}
+                    </span>
+                  ))}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Custom / Editable Configuration Details */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
+          <h2 className="text-sm font-bold text-slate-900">
+            Tùy chỉnh nhãn 5 cột Kanban, công cụ gợi ý & ngưỡng nhắc Deadline
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            {TASK_STATUSES.map((s) => (
+              <div key={s}>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  {s}
+                </label>
+                <input
+                  type="text"
+                  disabled={!isLeader}
+                  value={kanbanLabels[s]}
+                  onChange={(e) =>
+                    setKanbanLabels((prev) => ({ ...prev, [s]: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Danh sách công cụ gợi ý (hiển thị trong Nhật ký công cụ của Task)
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {recommendedTools.map((t, idx) => (
+                <span
+                  key={`${t.name}-${idx}`}
+                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200"
+                >
+                  {t.name} <span className="text-[10px] opacity-70">({t.category})</span>
+                  {isLeader && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRecommendedTools((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="hover:text-rose-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+            {isLeader && (
+              <div className="flex gap-2 max-w-md pt-1">
+                <input
+                  type="text"
+                  placeholder="Thêm tên công cụ..."
+                  value={newToolName}
+                  onChange={(e) => setNewToolName(e.target.value)}
+                  className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <select
+                  value={newToolCat}
+                  onChange={(e) => setNewToolCat(e.target.value as ToolCategory)}
+                  className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                >
+                  <option value="AI">AI</option>
+                  <option value="DEV">Dev</option>
+                  <option value="DESIGN">Design</option>
+                  <option value="RESEARCH">Research</option>
+                  <option value="OTHER">Khác</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={addTool}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Thêm
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Ngữ cảnh gửi kèm cho Báo cáo tiến độ AI
+              </label>
+              <textarea
+                rows={2}
+                disabled={!isLeader}
+                value={aiContextNote}
+                onChange={(e) => setAiContextNote(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Ngưỡng nhắc trước Deadline (ngày)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                disabled={!isLeader}
+                value={reminderLeadDays}
+                onChange={(e) => setReminderLeadDays(Number(e.target.value))}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Dùng chung cho Lịch Deadline, Chuông nhắc & Báo cáo AI.
+              </p>
+            </div>
+          </div>
+
+          {isLeader && (
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+              >
+                Lưu cài đặt dự án
+              </button>
+            </div>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}

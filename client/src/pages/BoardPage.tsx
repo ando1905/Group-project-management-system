@@ -1,0 +1,338 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Plus, Search, KanbanSquare, List, Flag } from 'lucide-react';
+import { apiFetch } from '../api/client';
+import { BacklogTable } from '../components/board/BacklogTable';
+import { KanbanBoard } from '../components/board/KanbanBoard';
+import { TaskDetailDrawer } from '../components/board/TaskDetailDrawer';
+import { TaskFormModal } from '../components/board/TaskFormModal';
+import { EmptyState } from '../components/common/EmptyState';
+import { ErrorState } from '../components/common/ErrorState';
+import { LoadingState } from '../components/common/LoadingState';
+import { useAuth } from '../context/AuthContext';
+import type { MilestoneItem, TaskListItem, TaskStatus } from '../types';
+
+export default function BoardPage() {
+  const { user, users, project } = useAuth();
+  const isLeader = user?.role === 'LEADER';
+
+  const [view, setView] = useState<'kanban' | 'backlog'>('kanban');
+  const [tasks, setTasks] = useState<TaskListItem[]>([]);
+  const [milestones, setMilestones] = useState<MilestoneItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Filters
+  const [search, setSearch] = useState('');
+  const [milestoneFilter, setMilestoneFilter] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [overdueOnly, setOverdueOnly] = useState(false);
+
+  // Modals / Drawers
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [showCreateTask, setShowCreateTask] = useState(false);
+  const [showMilestoneForm, setShowMilestoneForm] = useState(false);
+  const [msTitle, setMsTitle] = useState('');
+  const [msDue, setMsDue] = useState('');
+
+  const loadData = useCallback(async () => {
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (milestoneFilter) params.set('milestoneId', milestoneFilter);
+      if (assigneeFilter) params.set('assigneeId', assigneeFilter);
+      if (overdueOnly) params.set('overdue', 'true');
+      if (search.trim()) params.set('search', search.trim());
+
+      const [tRes, mRes] = await Promise.all([
+        apiFetch<TaskListItem[]>(`/api/tasks?${params.toString()}`),
+        apiFetch<MilestoneItem[]>('/api/milestones'),
+      ]);
+      setTasks(tRes);
+      setMilestones(mRes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tải danh sách công việc');
+    } finally {
+      setLoading(false);
+    }
+  }, [milestoneFilter, assigneeFilter, overdueOnly, search]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleMoveStatus = async (taskId: string, nextStatus: TaskStatus) => {
+    const snapshot = tasks;
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, status: nextStatus } : t))
+    );
+    try {
+      await apiFetch(`/api/tasks/${taskId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      await loadData();
+    } catch (err) {
+      setTasks(snapshot); // rollback optimistic update
+      setToast(err instanceof Error ? err.message : 'Không có quyền đổi trạng thái task này');
+      setTimeout(() => setToast(null), 3500);
+    }
+  };
+
+  const handleCreateMilestone = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!msTitle.trim()) return;
+    try {
+      await apiFetch('/api/milestones', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: msTitle.trim(),
+          dueDate: msDue ? new Date(`${msDue}T17:00:00`).toISOString() : null,
+          status: 'PLANNED',
+        }),
+      });
+      setMsTitle('');
+      setMsDue('');
+      setShowMilestoneForm(false);
+      await loadData();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Không thể tạo Milestone');
+      setTimeout(() => setToast(null), 3500);
+    }
+  };
+
+  if (loading) return <LoadingState label="Đang tải bảng công việc & Milestone..." />;
+  if (error) return <ErrorState message={error} onRetry={loadData} />;
+
+  const kanbanLabels = project?.kanbanLabels ?? {
+    BACKLOG: 'Backlog',
+    TODO: 'To Do',
+    IN_PROGRESS: 'In Progress',
+    IN_REVIEW: 'Review',
+    DONE: 'Done',
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Công việc & Milestone</h1>
+          <p className="text-sm text-slate-500">
+            Kéo-thả Kanban 5 cột, lọc Backlog và theo dõi tiến độ từng Milestone.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isLeader && (
+            <button
+              type="button"
+              onClick={() => setShowMilestoneForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Flag className="w-4 h-4 text-indigo-600" />
+              + Milestone
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowCreateTask(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+          >
+            <Plus className="w-4 h-4" />
+            Tạo công việc
+          </button>
+        </div>
+      </div>
+
+      {toast && (
+        <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-sm text-rose-700">
+          {toast}
+        </div>
+      )}
+
+      {/* Leader Quick Milestone Creator */}
+      {showMilestoneForm && isLeader && (
+        <form
+          onSubmit={handleCreateMilestone}
+          className="bg-white rounded-2xl border border-indigo-200 p-4 flex flex-wrap items-end gap-3"
+        >
+          <div className="flex-1 min-w-[220px]">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Tên Milestone mới
+            </label>
+            <input
+              type="text"
+              required
+              value={msTitle}
+              onChange={(e) => setMsTitle(e.target.value)}
+              placeholder="VD: M4 — Hoàn thiện slide bảo vệ"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Hạn chót</label>
+            <input
+              type="date"
+              value={msDue}
+              onChange={(e) => setMsDue(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+          >
+            Lưu Milestone
+          </button>
+        </form>
+      )}
+
+      {/* Milestones Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {milestones.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => setMilestoneFilter((cur) => (cur === m.id ? '' : m.id))}
+            className={`text-left rounded-2xl p-4 border transition bg-white ${
+              milestoneFilter === m.id
+                ? 'border-indigo-500 ring-2 ring-indigo-100'
+                : 'border-slate-200 hover:border-slate-300'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold text-slate-900 truncate">{m.title}</p>
+              <span className="text-xs font-bold text-indigo-700">{m.progressPercent}%</span>
+            </div>
+            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-2.5">
+              <div
+                className="h-full bg-indigo-600 rounded-full transition-all"
+                style={{ width: `${m.progressPercent}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
+              <span>
+                {m.doneTasks}/{m.totalTasks} hoàn thành
+              </span>
+              {m.dueDate && (
+                <span>Hạn: {new Date(m.dueDate).toLocaleDateString('vi-VN')}</span>
+              )}
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {/* Toolbar & Filters */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative min-w-[200px] flex-1 max-w-xs">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Tìm công việc..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 text-sm"
+            />
+          </div>
+
+          <select
+            value={assigneeFilter}
+            onChange={(e) => setAssigneeFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm bg-white"
+          >
+            <option value="">Tất cả thành viên</option>
+            <option value="unassigned">Chưa phân công</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 px-2.5 py-1.5 rounded-xl border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={overdueOnly}
+              onChange={(e) => setOverdueOnly(e.target.checked)}
+              className="rounded text-rose-600"
+            />
+            Chỉ hiện quá hạn
+          </label>
+        </div>
+
+        <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setView('kanban')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition ${
+              view === 'kanban' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
+            }`}
+          >
+            <KanbanSquare className="w-3.5 h-3.5" /> Kanban
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('backlog')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition ${
+              view === 'backlog' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" /> Backlog
+          </button>
+        </div>
+      </div>
+
+      {tasks.length === 0 ? (
+        <EmptyState
+          title="Không tìm thấy công việc phù hợp"
+          description="Thử xóa bộ lọc hiện tại hoặc tạo một công việc mới cho nhóm."
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setMilestoneFilter('');
+                setAssigneeFilter('');
+                setOverdueOnly(false);
+              }}
+              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold"
+            >
+              Xóa bộ lọc
+            </button>
+          }
+        />
+      ) : view === 'kanban' ? (
+        <KanbanBoard
+          tasks={tasks}
+          kanbanLabels={kanbanLabels}
+          onMoveStatus={handleMoveStatus}
+          onSelectTask={setSelectedTaskId}
+        />
+      ) : (
+        <BacklogTable
+          tasks={tasks}
+          kanbanLabels={kanbanLabels}
+          onSelectTask={setSelectedTaskId}
+        />
+      )}
+
+      {showCreateTask && (
+        <TaskFormModal
+          milestones={milestones}
+          onClose={() => setShowCreateTask(false)}
+          onCreated={loadData}
+        />
+      )}
+
+      {selectedTaskId && (
+        <TaskDetailDrawer
+          taskId={selectedTaskId}
+          milestones={milestones}
+          onClose={() => setSelectedTaskId(null)}
+          onUpdated={loadData}
+        />
+      )}
+    </div>
+  );
+}
