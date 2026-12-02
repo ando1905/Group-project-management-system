@@ -66,16 +66,20 @@ projectRouter.get(
         project: {
           include: {
             _count: { select: { members: true, tasks: true, milestones: true } },
-            tasks: { select: { status: true } },
+            tasks: { select: { status: true, dueDate: true } },
           },
         },
       },
       orderBy: { joinedAt: 'desc' },
     });
 
+    const now = new Date();
     const result = memberships.map((m) => {
       const totalTasks = m.project.tasks.length;
       const doneTasks = m.project.tasks.filter((t) => t.status === 'DONE').length;
+      const overdueTasks = m.project.tasks.filter(
+        (t) => t.status !== 'DONE' && t.dueDate !== null && t.dueDate < now
+      ).length;
       return {
         id: m.project.id,
         name: m.project.name,
@@ -91,6 +95,7 @@ projectRouter.get(
         milestoneCount: m.project._count.milestones,
         totalTasks,
         doneTasks,
+        overdueTasks,
         progressPercent: totalTasks === 0 ? 0 : Math.round((doneTasks / totalTasks) * 100),
         joinedAt: m.joinedAt,
       };

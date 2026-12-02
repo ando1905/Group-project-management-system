@@ -31,6 +31,15 @@
   }
 }
 
+@keyframes islandFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
 .animate-wave {
   animation: waveFloat 4s ease-in-out infinite;
 }
@@ -41,6 +50,10 @@
 
 .animate-build-pop {
   animation: buildPop 0.45s ease-out both;
+}
+
+.animate-island-float {
+  animation: islandFloat 5s ease-in-out infinite;
 }
 
 @media print {

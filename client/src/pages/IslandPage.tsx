@@ -144,6 +144,7 @@ export default function IslandPage() {
           overdueCount={previewMode && previewPercent === 100 ? 0 : island.overdueCount}
           projectType={island.projectType}
           builders={island.builders}
+          showThemeBadge
         />
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">

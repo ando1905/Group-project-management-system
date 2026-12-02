@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { LinkifiedText } from '../components/common/LinkifiedText';
+import { IslandSvgScene } from '../components/island/IslandSvgScene';
 import { useAuth } from '../context/AuthContext';
 import type {
   GlobalDeadlinesResponse,
@@ -112,120 +113,133 @@ function ProjectCard({
     p.myDueDate !== null &&
     new Date(p.myDueDate).getTime() - Date.now() <= 3 * 24 * 60 * 60 * 1000;
 
+  const islandPercent = p.myIsCompleted ? 100 : p.progressPercent;
+  const islandOverdue = p.myIsCompleted ? 0 : (p.overdueTasks ?? 0);
+  const islandWeather: 'SUNNY' | 'CLOUDY' = islandOverdue > 0 ? 'CLOUDY' : 'SUNNY';
+
   return (
     <div
       ref={setNodeRef}
       style={style}
       {...listeners}
       {...attributes}
-      className={`bg-white rounded-2xl border p-4 flex flex-col justify-between gap-3 shadow-sm hover:border-indigo-300 cursor-grab active:cursor-grabbing transition ${
+      className={`bg-white rounded-2xl border overflow-hidden flex flex-col justify-between shadow-sm hover:border-indigo-300 cursor-grab active:cursor-grabbing transition ${
         isDragging ? 'opacity-60 ring-2 ring-indigo-500 z-20' : ''
       } ${isOverdue ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'}`}
     >
-      <div className="space-y-2">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-900 leading-snug">{p.name}</h3>
-          <span
-            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-              p.myRole === 'LEADER'
-                ? 'bg-indigo-100 text-indigo-700'
-                : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {p.myRole === 'LEADER' ? 'TRƯỞNG' : 'TV'}
-          </span>
-        </div>
+      {/* 2.5D Isometric Island Preview right on the Project Card */}
+      <IslandSvgScene
+        size="sm"
+        percent={islandPercent}
+        weather={islandWeather}
+        overdueCount={islandOverdue}
+        projectType={p.projectType}
+        showThemeBadge
+      />
 
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">
-            {p.projectType}
-          </span>
-          <span className="inline-flex items-center gap-0.5">
-            <Users className="w-3 h-3 text-slate-400" /> {p.memberCount}
-          </span>
-          <span>
-            • {p.doneTasks}/{p.totalTasks} ({p.progressPercent}%)
-          </span>
-        </div>
-
-        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-          <div
-            className={`h-full rounded-full ${
-              p.myIsCompleted ? 'bg-emerald-500' : 'bg-indigo-600'
-            }`}
-            style={{ width: `${p.progressPercent}%` }}
-          />
-        </div>
-
-        {/* Personal Deadline Badge */}
-        {p.myDueDate && (
-          <div
-            className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg ${
-              isOverdue
-                ? 'bg-rose-100 text-rose-700'
-                : isUpcoming
-                  ? 'bg-amber-100 text-amber-800'
+      <div className="p-3.5 flex flex-col justify-between gap-3 flex-1">
+        <div className="space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900 leading-snug">{p.name}</h3>
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                p.myRole === 'LEADER'
+                  ? 'bg-indigo-100 text-indigo-700'
                   : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {isOverdue ? (
-              <AlertCircle className="w-3 h-3" />
-            ) : (
-              <Calendar className="w-3 h-3" />
-            )}
-            Hạn: {new Date(p.myDueDate).toLocaleDateString('vi-VN')}
-            {isOverdue ? ' (Quá hạn)' : ''}
+              }`}
+            >
+              {p.myRole === 'LEADER' ? 'TRƯỞNG' : 'TV'}
+            </span>
           </div>
-        )}
 
-        {/* Personal Notes Preview */}
-        {p.myNotes && (
-          <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 px-2.5 py-1.5 text-[11px] text-slate-700 line-clamp-3 whitespace-pre-wrap break-words">
-            <LinkifiedText text={p.myNotes} />
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-0.5">
+              <Users className="w-3 h-3 text-slate-400" /> {p.memberCount}
+            </span>
+            <span>
+              • {p.doneTasks}/{p.totalTasks} ({p.progressPercent}%)
+            </span>
           </div>
-        )}
-      </div>
 
-      <div className="flex items-center justify-between gap-1.5 pt-2.5 border-t border-slate-100">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onEditPrefs(p);
-            }}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 px-2 py-1 rounded-lg border border-slate-200 hover:border-indigo-300"
-            title="Chỉnh độ ưu tiên, deadline, ghi chú & trạng thái hoàn thành"
-          >
-            <StickyNote className="w-3 h-3" /> Ghi chú
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onCopyInvite(p.id, p.inviteCode);
-            }}
-            className="p-1.5 rounded-lg border border-slate-200 hover:border-indigo-300 text-slate-500 hover:text-indigo-700"
-            title={`Copy link mời (${p.inviteCode})`}
-          >
-            {copiedId === p.id ? (
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-          </button>
+          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full ${
+                p.myIsCompleted ? 'bg-emerald-500' : 'bg-indigo-600'
+              }`}
+              style={{ width: `${p.progressPercent}%` }}
+            />
+          </div>
+
+          {/* Personal Deadline Badge */}
+          {p.myDueDate && (
+            <div
+              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg ${
+                isOverdue
+                  ? 'bg-rose-100 text-rose-700'
+                  : isUpcoming
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {isOverdue ? (
+                <AlertCircle className="w-3 h-3" />
+              ) : (
+                <Calendar className="w-3 h-3" />
+              )}
+              Hạn: {new Date(p.myDueDate).toLocaleDateString('vi-VN')}
+              {isOverdue ? ' (Quá hạn)' : ''}
+            </div>
+          )}
+
+          {/* Personal Notes Preview */}
+          {p.myNotes && (
+            <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 px-2.5 py-1.5 text-[11px] text-slate-700 line-clamp-3 whitespace-pre-wrap break-words">
+              <LinkifiedText text={p.myNotes} />
+            </div>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpen(p.id);
-          }}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"
-        >
-          Mở <ArrowRight className="w-3 h-3" />
-        </button>
+        <div className="flex items-center justify-between gap-1.5 pt-2.5 border-t border-slate-100">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditPrefs(p);
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 px-2 py-1 rounded-lg border border-slate-200 hover:border-indigo-300"
+              title="Chỉnh độ ưu tiên, deadline, ghi chú & trạng thái hoàn thành"
+            >
+              <StickyNote className="w-3 h-3" /> Ghi chú
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCopyInvite(p.id, p.inviteCode);
+              }}
+              className="p-1.5 rounded-lg border border-slate-200 hover:border-indigo-300 text-slate-500 hover:text-indigo-700"
+              title={`Copy link mời (${p.inviteCode})`}
+            >
+              {copiedId === p.id ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen(p.id);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"
+          >
+            Mở <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
       </div>
     </div>
   );

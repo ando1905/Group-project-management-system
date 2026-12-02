@@ -207,6 +207,7 @@ export default function DashboardPage() {
             overdueCount={island.overdueCount}
             projectType={island.projectType}
             compact
+            showThemeBadge
           />
           <div className="flex items-center justify-between pt-2.5 px-1">
             <div>

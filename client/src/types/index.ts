@@ -59,6 +59,7 @@ export interface ProjectListItem {
   milestoneCount: number;
   totalTasks: number;
   doneTasks: number;
+  overdueTasks?: number;
   progressPercent: number;
   joinedAt: string;
 }
