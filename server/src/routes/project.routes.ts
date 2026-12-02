@@ -48,6 +48,13 @@ const updateProjectSchema = z.object({
   reminderLeadDays: z.number().int().min(1).max(30).optional(),
 });
 
+const updateMyPreferencesSchema = z.object({
+  priority: z.enum(['HIGH', 'MEDIUM', 'LOW']).optional(),
+  dueDate: z.string().datetime().nullable().optional(),
+  notes: z.string().max(2000).optional(),
+  isCompleted: z.boolean().optional(),
+});
+
 // List all projects the current user belongs to
 projectRouter.get(
   '/projects',
@@ -76,6 +83,10 @@ projectRouter.get(
         projectType: m.project.projectType,
         inviteCode: m.project.inviteCode,
         myRole: m.role,
+        myPriority: m.priority,
+        myDueDate: m.dueDate,
+        myNotes: m.notes,
+        myIsCompleted: m.isCompleted,
         memberCount: m.project._count.members,
         milestoneCount: m.project._count.milestones,
         totalTasks,
@@ -86,6 +97,43 @@ projectRouter.get(
     });
 
     res.json(result);
+  })
+);
+
+// Update personal priority, deadline, notes, and completed state for a project
+projectRouter.patch(
+  '/projects/:id/my-preferences',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const projectId = String(req.params.id);
+    const body = updateMyPreferencesSchema.parse(req.body);
+
+    const existing = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: req.user!.id } },
+    });
+    if (!existing) {
+      throw new AppError(403, 'NOT_PROJECT_MEMBER', 'Bạn chưa tham gia dự án này');
+    }
+
+    const updated = await prisma.projectMember.update({
+      where: { projectId_userId: { projectId, userId: req.user!.id } },
+      data: {
+        ...(body.priority !== undefined ? { priority: body.priority } : {}),
+        ...(body.dueDate !== undefined
+          ? { dueDate: body.dueDate ? new Date(body.dueDate) : null }
+          : {}),
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
+        ...(body.isCompleted !== undefined ? { isCompleted: body.isCompleted } : {}),
+      },
+    });
+
+    res.json({
+      projectId,
+      myPriority: updated.priority,
+      myDueDate: updated.dueDate,
+      myNotes: updated.notes,
+      myIsCompleted: updated.isCompleted,
+    });
   })
 );
 

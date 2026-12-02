@@ -51,6 +51,10 @@ export interface ProjectListItem {
   projectType: ProjectType;
   inviteCode: string;
   myRole: UserRole;
+  myPriority: TaskPriority;
+  myDueDate: string | null;
+  myNotes: string;
+  myIsCompleted: boolean;
   memberCount: number;
   milestoneCount: number;
   totalTasks: number;

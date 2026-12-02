@@ -88,6 +88,44 @@ describe('Multi-Project & Invite Link Flow', () => {
     expect(bobProjects.body).toHaveLength(1);
     expect(bobProjects.body[0].myRole).toBe('MEMBER');
 
+    // Personal project preferences are independent per member (Alice vs Bob)
+    const aliceDue = new Date(Date.now() + 5 * 86400000).toISOString();
+    const alicePref = await request(app)
+      .patch(`/api/projects/${projectId}/my-preferences`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .send({
+        priority: 'HIGH',
+        dueDate: aliceDue,
+        notes: 'Nộp báo cáo thầy Nam phòng B203',
+        isCompleted: false,
+      });
+    expect(alicePref.status).toBe(200);
+    expect(alicePref.body.myPriority).toBe('HIGH');
+
+    const bobPref = await request(app)
+      .patch(`/api/projects/${projectId}/my-preferences`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({
+        priority: 'LOW',
+        notes: 'Phần backend của mình xong rồi',
+        isCompleted: true,
+      });
+    expect(bobPref.status).toBe(200);
+    expect(bobPref.body.myIsCompleted).toBe(true);
+
+    const aliceProjectsAfter = await request(app)
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${aliceToken}`);
+    expect(aliceProjectsAfter.body[0].myPriority).toBe('HIGH');
+    expect(aliceProjectsAfter.body[0].myIsCompleted).toBe(false);
+    expect(aliceProjectsAfter.body[0].myNotes).toContain('thầy Nam');
+
+    const bobProjectsAfter = await request(app)
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${bobToken}`);
+    expect(bobProjectsAfter.body[0].myPriority).toBe('LOW');
+    expect(bobProjectsAfter.body[0].myIsCompleted).toBe(true);
+
     const membersRes = await request(app)
       .get('/api/users')
       .set('Authorization', `Bearer ${bobToken}`)
