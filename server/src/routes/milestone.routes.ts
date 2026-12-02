@@ -22,8 +22,8 @@ const updateMilestoneSchema = createMilestoneSchema.partial();
 milestoneRouter.get(
   '/milestones',
   requireAuth,
-  asyncHandler(async (_req, res) => {
-    const project = await getDefaultProject();
+  asyncHandler(async (req, res) => {
+    const project = await getDefaultProject(req);
     const milestones = await prisma.milestone.findMany({
       where: { projectId: project.id },
       include: {
@@ -63,7 +63,7 @@ milestoneRouter.post(
   requireLeader,
   asyncHandler(async (req, res) => {
     const body = createMilestoneSchema.parse(req.body);
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
 
     const milestone = await prisma.$transaction(async (tx) => {
       const created = await tx.milestone.create({

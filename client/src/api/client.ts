@@ -1,5 +1,6 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 const TOKEN_KEY = 'gpms_jwt_token';
+const PROJECT_ID_KEY = 'gpms_active_project_id';
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -10,6 +11,18 @@ export function setStoredToken(token: string | null): void {
     localStorage.setItem(TOKEN_KEY, token);
   } else {
     localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function getStoredProjectId(): string | null {
+  return localStorage.getItem(PROJECT_ID_KEY);
+}
+
+export function setStoredProjectId(projectId: string | null): void {
+  if (projectId) {
+    localStorage.setItem(PROJECT_ID_KEY, projectId);
+  } else {
+    localStorage.removeItem(PROJECT_ID_KEY);
   }
 }
 
@@ -29,12 +42,16 @@ export async function apiFetch<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const token = getStoredToken();
+  const projectId = getStoredProjectId();
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (projectId && !headers.has('X-Project-Id')) {
+    headers.set('X-Project-Id', projectId);
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -68,7 +85,11 @@ export async function apiFetch<T>(
   return (await res.text()) as unknown as T;
 }
 
-export function downloadTextFile(filename: string, content: string, mime = 'text/markdown;charset=utf-8') {
+export function downloadTextFile(
+  filename: string,
+  content: string,
+  mime = 'text/markdown;charset=utf-8'
+) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

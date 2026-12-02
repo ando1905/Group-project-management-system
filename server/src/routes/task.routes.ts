@@ -94,7 +94,7 @@ taskRouter.get(
   '/tasks',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const where: Prisma.TaskWhereInput = { projectId: project.id };
 
     if (typeof req.query.milestoneId === 'string' && req.query.milestoneId) {
@@ -140,7 +140,7 @@ taskRouter.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const body = createTaskSchema.parse(req.body);
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
 
     // Members can only assign new tasks to themselves or leave unassigned
     if (

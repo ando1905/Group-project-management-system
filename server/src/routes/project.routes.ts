@@ -1,10 +1,15 @@
+import type { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import { PROJECT_PRESETS, type ProjectTypeKey } from '../config/presets.js';
 import { prisma } from '../lib/prisma.js';
-import { getDefaultProject } from '../lib/project.js';
+import {
+  extractInviteCode,
+  generateInviteCode,
+  getDefaultProject,
+} from '../lib/project.js';
 import { requireAuth } from '../middleware/auth.js';
-import { asyncHandler } from '../middleware/errorHandler.js';
+import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { requireLeader } from '../middleware/rbac.js';
 import { logActivity } from '../services/activity.service.js';
 
@@ -23,6 +28,16 @@ const recommendedToolSchema = z.object({
   category: z.enum(['AI', 'DEV', 'DESIGN', 'RESEARCH', 'OTHER']),
 });
 
+const createProjectSchema = z.object({
+  name: z.string().trim().min(2, 'Tên dự án tối thiểu 2 ký tự').max(200),
+  description: z.string().trim().max(2000).optional().default(''),
+  projectType: z.enum(['SOFTWARE', 'RESEARCH', 'PRESENTATION', 'CUSTOM']).optional().default('SOFTWARE'),
+});
+
+const joinProjectSchema = z.object({
+  inviteCodeOrLink: z.string().trim().min(4, 'Vui lòng nhập link hoặc mã mời dự án'),
+});
+
 const updateProjectSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   description: z.string().max(2000).optional(),
@@ -33,12 +48,189 @@ const updateProjectSchema = z.object({
   reminderLeadDays: z.number().int().min(1).max(30).optional(),
 });
 
+// List all projects the current user belongs to
+projectRouter.get(
+  '/projects',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const memberships = await prisma.projectMember.findMany({
+      where: { userId: req.user!.id },
+      include: {
+        project: {
+          include: {
+            _count: { select: { members: true, tasks: true, milestones: true } },
+            tasks: { select: { status: true } },
+          },
+        },
+      },
+      orderBy: { joinedAt: 'desc' },
+    });
+
+    const result = memberships.map((m) => {
+      const totalTasks = m.project.tasks.length;
+      const doneTasks = m.project.tasks.filter((t) => t.status === 'DONE').length;
+      return {
+        id: m.project.id,
+        name: m.project.name,
+        description: m.project.description,
+        projectType: m.project.projectType,
+        inviteCode: m.project.inviteCode,
+        myRole: m.role,
+        memberCount: m.project._count.members,
+        milestoneCount: m.project._count.milestones,
+        totalTasks,
+        doneTasks,
+        progressPercent: totalTasks === 0 ? 0 : Math.round((doneTasks / totalTasks) * 100),
+        joinedAt: m.joinedAt,
+      };
+    });
+
+    res.json(result);
+  })
+);
+
+// Create a new project (creator automatically becomes LEADER)
+projectRouter.post(
+  '/projects',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = createProjectSchema.parse(req.body);
+    const preset = PROJECT_PRESETS[body.projectType];
+
+    const created = await prisma.$transaction(async (tx) => {
+      let inviteCode = generateInviteCode();
+      while (await tx.project.findUnique({ where: { inviteCode } })) {
+        inviteCode = generateInviteCode();
+      }
+
+      const project = await tx.project.create({
+        data: {
+          name: body.name,
+          description: body.description,
+          inviteCode,
+          projectType: body.projectType,
+          kanbanLabels: preset.kanbanLabels as unknown as Prisma.InputJsonValue,
+          recommendedTools: preset.recommendedTools as unknown as Prisma.InputJsonValue,
+          aiContextNote: preset.aiContextNote,
+          reminderLeadDays: 3,
+        },
+      });
+
+      await tx.projectMember.create({
+        data: {
+          projectId: project.id,
+          userId: req.user!.id,
+          role: 'LEADER',
+        },
+      });
+
+      await logActivity(tx, {
+        projectId: project.id,
+        actorId: req.user!.id,
+        entityType: 'PROJECT',
+        entityId: project.id,
+        action: 'PROJECT_CREATED',
+        summary: `${req.user!.name} đã tạo dự án mới "${project.name}" (${preset.label})`,
+        metadata: { projectType: body.projectType },
+      });
+
+      return project;
+    });
+
+    res.status(201).json({ ...created, myRole: 'LEADER' });
+  })
+);
+
+// Join a project via Invite Link or Invite Code
+projectRouter.post(
+  '/projects/join',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { inviteCodeOrLink } = joinProjectSchema.parse(req.body);
+    const code = extractInviteCode(inviteCodeOrLink);
+    if (!code) {
+      throw new AppError(400, 'INVALID_INVITE', 'Link hoặc mã mời dự án không hợp lệ');
+    }
+
+    const project = await prisma.project.findUnique({
+      where: { inviteCode: code },
+    });
+    if (!project) {
+      throw new AppError(404, 'INVITE_NOT_FOUND', 'Không tìm thấy dự án với link/mã mời này');
+    }
+
+    const existing = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId: project.id, userId: req.user!.id } },
+    });
+
+    if (existing) {
+      res.json({ alreadyMember: true, role: existing.role, project });
+      return;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.projectMember.create({
+        data: {
+          projectId: project.id,
+          userId: req.user!.id,
+          role: 'MEMBER',
+        },
+      });
+
+      await logActivity(tx, {
+        projectId: project.id,
+        actorId: req.user!.id,
+        entityType: 'PROJECT',
+        entityId: project.id,
+        action: 'MEMBER_JOINED',
+        summary: `${req.user!.name} đã tham gia dự án qua link mời`,
+      });
+    });
+
+    res.status(201).json({ alreadyMember: false, role: 'MEMBER', project });
+  })
+);
+
+// Regenerate invite code (Leader of the project only)
+projectRouter.post(
+  '/projects/:id/regenerate-invite',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const projectId = String(req.params.id);
+    const membership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: req.user!.id } },
+    });
+    if (!membership || membership.role !== 'LEADER') {
+      throw new AppError(403, 'FORBIDDEN', 'Chỉ Nhóm trưởng của dự án mới có quyền tạo lại link mời');
+    }
+
+    let inviteCode = generateInviteCode();
+    while (await prisma.project.findUnique({ where: { inviteCode } })) {
+      inviteCode = generateInviteCode();
+    }
+
+    const updated = await prisma.project.update({
+      where: { id: projectId },
+      data: { inviteCode },
+    });
+
+    res.json({ inviteCode: updated.inviteCode });
+  })
+);
+
+// Active project endpoints
 projectRouter.get(
   '/project',
   requireAuth,
-  asyncHandler(async (_req, res) => {
-    const project = await getDefaultProject();
-    res.json(project);
+  asyncHandler(async (req, res) => {
+    const project = await getDefaultProject(req);
+    const membership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId: project.id, userId: req.user!.id } },
+    });
+    res.json({
+      ...project,
+      myRole: membership?.role ?? req.user!.role,
+    });
   })
 );
 
@@ -56,12 +248,11 @@ projectRouter.patch(
   requireLeader,
   asyncHandler(async (req, res) => {
     const body = updateProjectSchema.parse(req.body);
-    const current = await getDefaultProject();
+    const current = await getDefaultProject(req);
 
     const nextType: ProjectTypeKey = body.projectType ?? current.projectType;
     const preset = PROJECT_PRESETS[nextType];
 
-    // If switching to a non-CUSTOM preset without explicit overrides, apply preset defaults
     const switchingPreset = body.projectType && body.projectType !== current.projectType;
     const nextKanbanLabels =
       body.kanbanLabels ??
@@ -82,8 +273,8 @@ projectRouter.patch(
           name: body.name ?? current.name,
           description: body.description ?? current.description,
           projectType: nextType,
-          kanbanLabels: nextKanbanLabels,
-          recommendedTools: nextRecommendedTools,
+          kanbanLabels: nextKanbanLabels as unknown as Prisma.InputJsonValue,
+          recommendedTools: nextRecommendedTools as unknown as Prisma.InputJsonValue,
           aiContextNote: nextAiContextNote,
           reminderLeadDays: body.reminderLeadDays ?? current.reminderLeadDays,
         },
@@ -106,6 +297,6 @@ projectRouter.patch(
       return proj;
     });
 
-    res.json(updated);
+    res.json({ ...updated, myRole: 'LEADER' });
   })
 );

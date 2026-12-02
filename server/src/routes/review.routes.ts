@@ -27,7 +27,7 @@ reviewRouter.get(
   '/reviews',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const milestoneId =
       typeof req.query.milestoneId === 'string' && req.query.milestoneId
         ? req.query.milestoneId
@@ -43,7 +43,7 @@ reviewRouter.put(
   requireAuth,
   asyncHandler(async (req, res) => {
     const body = upsertReviewSchema.parse(req.body);
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const user = req.user!;
 
     // Strict RBAC & flow validation
@@ -133,7 +133,7 @@ reviewRouter.get(
   '/reviews/export',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const milestoneId =
       typeof req.query.milestoneId === 'string' && req.query.milestoneId
         ? req.query.milestoneId

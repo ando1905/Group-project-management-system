@@ -25,7 +25,7 @@ analyticsRouter.get(
   '/analytics/contributions',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const data = await getContributionMetrics(project.id, parseFilter(req.query));
     res.json(data);
   })
@@ -35,7 +35,7 @@ analyticsRouter.get(
   '/analytics/tools',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const data = await getToolAnalytics(project.id, parseFilter(req.query));
     res.json(data);
   })
@@ -44,8 +44,8 @@ analyticsRouter.get(
 analyticsRouter.get(
   '/analytics/island',
   requireAuth,
-  asyncHandler(async (_req, res) => {
-    const project = await getDefaultProject();
+  asyncHandler(async (req, res) => {
+    const project = await getDefaultProject(req);
     const data = await getIslandSnapshot(project.id);
     res.json(data);
   })
@@ -55,7 +55,7 @@ analyticsRouter.get(
   '/activities',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const limitNum = Number(req.query.limit);
     const limit = Number.isFinite(limitNum) && limitNum > 0 ? Math.min(limitNum, 100) : 30;
     const daysNum = Number(req.query.days);

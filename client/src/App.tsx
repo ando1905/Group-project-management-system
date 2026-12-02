@@ -6,13 +6,15 @@ import BoardPage from './pages/BoardPage';
 import CalendarPage from './pages/CalendarPage';
 import DashboardPage from './pages/DashboardPage';
 import IslandPage from './pages/IslandPage';
+import JoinProjectPage from './pages/JoinProjectPage';
 import LoginPage from './pages/LoginPage';
 import ProjectSettingsPage from './pages/ProjectSettingsPage';
+import ProjectsHubPage from './pages/ProjectsHubPage';
 import ReportsPage from './pages/ReportsPage';
 import ReviewsPage from './pages/ReviewsPage';
 import RulesPage from './pages/RulesPage';
 
-function ProtectedRoutes() {
+function AuthGate({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
   if (loading) {
     return (
@@ -25,6 +27,14 @@ function ProtectedRoutes() {
   }
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+  return children;
+}
+
+function WorkspaceRoutes() {
+  const { project } = useAuth();
+  if (!project) {
+    return <Navigate to="/projects" replace />;
   }
   return (
     <AppShell>
@@ -49,7 +59,23 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/*" element={<ProtectedRoutes />} />
+          <Route path="/join/:code" element={<JoinProjectPage />} />
+          <Route
+            path="/projects"
+            element={
+              <AuthGate>
+                <ProjectsHubPage />
+              </AuthGate>
+            }
+          />
+          <Route
+            path="/*"
+            element={
+              <AuthGate>
+                <WorkspaceRoutes />
+              </AuthGate>
+            }
+          />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

@@ -177,7 +177,7 @@ export async function collectProjectSnapshot(
       include: { _count: { select: { acknowledgements: true } } },
       orderBy: [{ isPinned: 'desc' }, { severity: 'asc' }],
     }),
-    prisma.user.count(),
+    prisma.projectMember.count({ where: { projectId } }),
     options.includeReviews
       ? getAnonymizedReviewSummary(projectId, milestoneId ?? undefined)
       : Promise.resolve(null),

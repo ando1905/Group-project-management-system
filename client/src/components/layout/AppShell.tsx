@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   KanbanSquare,
@@ -13,6 +13,9 @@ import {
   Pin,
   Menu,
   X,
+  ArrowLeft,
+  Link2,
+  CheckCircle2,
 } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -31,10 +34,19 @@ const NAV_ITEMS = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, users, project, enableDemoMode, loginDemoUser, logout } = useAuth();
+  const { user, users, project, enableDemoMode, loginDemoUser, clearActiveProject, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [pinnedRules, setPinnedRules] = useState<ProjectRuleItem[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const handleCopyInvite = async () => {
+    if (!project?.inviteCode) return;
+    await navigator.clipboard.writeText(`${window.location.origin}/join/${project.inviteCode}`);
+    setCopiedInvite(true);
+    setTimeout(() => setCopiedInvite(false), 2500);
+  };
 
   useEffect(() => {
     apiFetch<ProjectRuleItem[]>('/api/rules')
@@ -46,9 +58,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen flex bg-slate-50">
       {/* Sidebar Desktop */}
       <aside className="no-print hidden lg:flex lg:flex-col w-64 bg-white border-r border-slate-200 shrink-0">
-        <div className="px-5 py-5 border-b border-slate-100">
+        <div className="px-4 py-4 border-b border-slate-100 space-y-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              clearActiveProject();
+              navigate('/projects');
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-700"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Tất cả dự án
+          </button>
+
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center shadow-sm">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center shadow-sm shrink-0">
               GP
             </div>
             <div className="min-w-0">
@@ -60,6 +83,24 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </div>
           </div>
+
+          {project?.inviteCode && (
+            <button
+              type="button"
+              onClick={handleCopyInvite}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-xs font-medium text-slate-700 hover:text-indigo-700 transition"
+            >
+              {copiedInvite ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Đã copy link mời!
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-3.5 h-3.5" /> Copy link mời ({project.inviteCode})
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         <nav className="flex-1 p-3 space-y-1">

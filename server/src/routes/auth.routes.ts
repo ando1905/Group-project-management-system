@@ -1,10 +1,9 @@
-import type { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
-import { PROJECT_PRESETS } from '../config/presets.js';
 import { prisma } from '../lib/prisma.js';
+import { getDefaultProject, getProjectMemberUsers } from '../lib/project.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 
@@ -73,40 +72,19 @@ authRouter.post(
     }
 
     const passwordHash = await bcrypt.hash(body.password, 10);
+    const userCount = await prisma.user.count();
+    const avatarColor = AVATAR_PALETTE[userCount % AVATAR_PALETTE.length];
 
-    const user = await prisma.$transaction(async (tx) => {
-      const userCount = await tx.user.count();
-      const role = userCount === 0 ? 'LEADER' : 'MEMBER';
-      const avatarColor = AVATAR_PALETTE[userCount % AVATAR_PALETTE.length];
-
-      // Auto-bootstrap a default project if registering on a brand-new production database
-      const projectCount = await tx.project.count();
-      if (projectCount === 0) {
-        const preset = PROJECT_PRESETS.SOFTWARE;
-        await tx.project.create({
-          data: {
-            name: 'Đồ án Nhóm',
-            description: 'Không gian quản lý công việc, tiến độ và báo cáo đồ án nhóm.',
-            projectType: 'SOFTWARE',
-            kanbanLabels: preset.kanbanLabels as unknown as Prisma.InputJsonValue,
-            recommendedTools: preset.recommendedTools as unknown as Prisma.InputJsonValue,
-            aiContextNote: preset.aiContextNote,
-            reminderLeadDays: 3,
-          },
-        });
-      }
-
-      return tx.user.create({
-        data: {
-          name: body.name,
-          email: normalizedEmail,
-          passwordHash,
-          role,
-          jobTitle: body.jobTitle || (role === 'LEADER' ? 'Nhóm trưởng' : 'Thành viên'),
-          avatarColor,
-        },
-        select: userPublicSelect,
-      });
+    const user = await prisma.user.create({
+      data: {
+        name: body.name,
+        email: normalizedEmail,
+        passwordHash,
+        role: 'MEMBER',
+        jobTitle: body.jobTitle || 'Thành viên',
+        avatarColor,
+      },
+      select: userPublicSelect,
     });
 
     const token = signToken({ id: user.id, role: user.role });
@@ -174,11 +152,9 @@ authRouter.get(
 authRouter.get(
   '/users',
   requireAuth,
-  asyncHandler(async (_req, res) => {
-    const users = await prisma.user.findMany({
-      select: userPublicSelect,
-      orderBy: [{ role: 'asc' }, { name: 'asc' }],
-    });
-    res.json(users);
+  asyncHandler(async (req, res) => {
+    const project = await getDefaultProject(req);
+    const members = await getProjectMemberUsers(project.id);
+    res.json(members);
   })
 );

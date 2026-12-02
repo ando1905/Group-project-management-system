@@ -35,11 +35,28 @@ export interface ProjectConfig {
   id: string;
   name: string;
   description: string;
+  inviteCode: string;
+  myRole?: UserRole;
   projectType: ProjectType;
   kanbanLabels: Record<TaskStatus, string>;
   recommendedTools: RecommendedTool[];
   aiContextNote: string;
   reminderLeadDays: number;
+}
+
+export interface ProjectListItem {
+  id: string;
+  name: string;
+  description: string;
+  projectType: ProjectType;
+  inviteCode: string;
+  myRole: UserRole;
+  memberCount: number;
+  milestoneCount: number;
+  totalTasks: number;
+  doneTasks: number;
+  progressPercent: number;
+  joinedAt: string;
 }
 
 export interface ProjectPreset {

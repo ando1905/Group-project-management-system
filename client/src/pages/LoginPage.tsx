@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Shield, Users, ArrowRight, Loader2, UserPlus, LogIn } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { useAuth } from '../context/AuthContext';
+import { PENDING_JOIN_KEY, useAuth } from '../context/AuthContext';
 import type { UserSummary } from '../types';
 
 export default function LoginPage() {
@@ -22,7 +22,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      navigate('/dashboard', { replace: true });
+      navigate('/projects', { replace: true });
     }
   }, [user, navigate]);
 
@@ -47,17 +47,16 @@ export default function LoginPage() {
     setSubmitting(true);
     setError(null);
     try {
-      if (mode === 'login') {
-        await loginWithEmail(email, password);
-      } else {
-        await registerWithEmail({
-          name,
-          email,
-          password,
-          jobTitle: jobTitle.trim() || undefined,
-        });
-      }
-      navigate('/dashboard', { replace: true });
+      const autoJoined =
+        mode === 'login'
+          ? await loginWithEmail(email, password)
+          : await registerWithEmail({
+              name,
+              email,
+              password,
+              jobTitle: jobTitle.trim() || undefined,
+            });
+      navigate(autoJoined ? '/dashboard' : '/projects', { replace: true });
     } catch (err) {
       setError(
         err instanceof Error
@@ -131,9 +130,11 @@ export default function LoginPage() {
             {mode === 'login' ? 'Đăng nhập hệ thống' : 'Tạo tài khoản thành viên'}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            {mode === 'login'
-              ? 'Sử dụng email và mật khẩu để truy cập không gian làm việc nhóm.'
-              : 'Tài khoản đầu tiên đăng ký trên hệ thống mới sẽ tự động trở thành Nhóm trưởng.'}
+            {sessionStorage.getItem(PENDING_JOIN_KEY)
+              ? `Đăng nhập hoặc Đăng ký để tự động tham gia dự án (mã mời: ${sessionStorage.getItem(PENDING_JOIN_KEY)}).`
+              : mode === 'login'
+                ? 'Sử dụng email và mật khẩu để xem các dự án bạn đang tham gia.'
+                : 'Sau khi tạo tài khoản, bạn có thể tạo dự án mới hoặc dán link dự án để tham gia.'}
           </p>
 
           {error && (

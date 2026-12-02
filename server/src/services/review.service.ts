@@ -30,10 +30,16 @@ export async function getReviewsPayload(
       orderBy: { updatedAt: 'desc' },
     }),
     getContributionMetrics(projectId, { milestoneId }),
-    prisma.user.findFirst({
-      where: { role: 'LEADER' },
-      select: { id: true, name: true, email: true, role: true, jobTitle: true, avatarColor: true },
-    }),
+    prisma.projectMember
+      .findFirst({
+        where: { projectId, role: 'LEADER' },
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, jobTitle: true, avatarColor: true },
+          },
+        },
+      })
+      .then((m) => (m ? { ...m.user, role: m.role } : null)),
     milestoneId
       ? prisma.milestone.findUnique({ where: { id: milestoneId }, select: { id: true, title: true } })
       : Promise.resolve(null),

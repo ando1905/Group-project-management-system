@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { getProjectMemberUsers } from '../lib/project.js';
 
 export interface AnalyticsFilter {
   milestoneId?: string;
@@ -51,17 +52,7 @@ export async function getContributionMetrics(
 
   const [users, tasks, activityLogs, toolUsages, activeRulesCount, ackCount] =
     await Promise.all([
-      prisma.user.findMany({
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          jobTitle: true,
-          avatarColor: true,
-        },
-        orderBy: [{ role: 'asc' }, { name: 'asc' }],
-      }),
+      getProjectMemberUsers(projectId),
       prisma.task.findMany({
         where: {
           projectId,
@@ -226,10 +217,7 @@ export async function getIslandSnapshot(projectId: string) {
         dueDate: true,
       },
     }),
-    prisma.user.findMany({
-      select: { id: true, name: true, role: true, jobTitle: true, avatarColor: true },
-      orderBy: [{ role: 'asc' }, { name: 'asc' }],
-    }),
+    getProjectMemberUsers(projectId),
   ]);
 
   const totalTasks = tasks.length;

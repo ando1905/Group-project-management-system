@@ -21,7 +21,7 @@ calendarRouter.get(
   '/calendar',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const scope = req.query.scope === 'mine' ? 'mine' : 'team';
     const milestoneId =
       typeof req.query.milestoneId === 'string' && req.query.milestoneId
@@ -46,7 +46,7 @@ calendarRouter.get(
   '/calendar/export.ics',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const scope = req.query.scope === 'mine' ? 'mine' : 'team';
 
     const data = await getCalendarData(
@@ -80,7 +80,7 @@ calendarRouter.get(
   '/reminders',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const data = await getRemindersForUser(
       project.id,
       project.reminderLeadDays,
@@ -96,7 +96,7 @@ calendarRouter.post(
   requireLeader,
   asyncHandler(async (req, res) => {
     const body = createReminderSchema.parse(req.body);
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
 
     const [task, recipient] = await Promise.all([
       prisma.task.findUnique({ where: { id: body.taskId } }),

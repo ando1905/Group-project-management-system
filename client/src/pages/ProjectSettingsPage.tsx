@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Settings, CheckCircle2, Lock, Plus, X } from 'lucide-react';
+import { Settings, CheckCircle2, Lock, Plus, X, Link2, Copy, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
@@ -40,6 +40,27 @@ export default function ProjectSettingsPage() {
 
   const [newToolName, setNewToolName] = useState('');
   const [newToolCat, setNewToolCat] = useState<ToolCategory>('AI');
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const inviteUrl = project?.inviteCode
+    ? `${window.location.origin}/join/${project.inviteCode}`
+    : '';
+
+  const handleCopyInvite = async () => {
+    if (!inviteUrl) return;
+    await navigator.clipboard.writeText(inviteUrl);
+    setCopiedInvite(true);
+    setTimeout(() => setCopiedInvite(false), 2500);
+  };
+
+  const handleRegenerateInvite = async () => {
+    if (!project || !isLeader) return;
+    if (!confirm('Tạo lại link mời mới? Link mời cũ sẽ không còn dùng được.')) return;
+    await apiFetch(`/api/projects/${project.id}/regenerate-invite`, { method: 'POST' });
+    await refreshProject();
+    setSavedMsg('Đã tạo link mời dự án mới thành công!');
+    setTimeout(() => setSavedMsg(null), 3500);
+  };
 
   useEffect(() => {
     apiFetch<ProjectPreset[]>('/api/project/presets')
@@ -127,6 +148,55 @@ export default function ProjectSettingsPage() {
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-2 text-sm text-emerald-800">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           {savedMsg}
+        </div>
+      )}
+
+      {/* Project Invite Link Box */}
+      {inviteUrl && (
+        <div className="bg-white rounded-2xl border border-indigo-200 p-5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Link2 className="w-4 h-4 text-indigo-600" />
+                Link mời thành viên tham gia dự án
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Chia sẻ đường link này (hoặc mã <strong>{project?.inviteCode}</strong>) để thành viên dán vào mục Tham gia dự án.
+              </p>
+            </div>
+            {isLeader && (
+              <button
+                type="button"
+                onClick={handleRegenerateInvite}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-indigo-700 px-2.5 py-1.5 rounded-lg border border-slate-200"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Tạo lại link
+              </button>
+            )}
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              readOnly
+              value={inviteUrl}
+              className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-700"
+            />
+            <button
+              type="button"
+              onClick={handleCopyInvite}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0"
+            >
+              {copiedInvite ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Đã copy
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" /> Copy Link mời
+                </>
+              )}
+            </button>
+          </div>
         </div>
       )}
 

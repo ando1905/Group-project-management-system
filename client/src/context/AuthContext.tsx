@@ -6,25 +6,37 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { apiFetch, getStoredToken, setStoredToken } from '../api/client';
-import type { ProjectConfig, UserSummary } from '../types';
+import {
+  apiFetch,
+  getStoredProjectId,
+  getStoredToken,
+  setStoredProjectId,
+  setStoredToken,
+} from '../api/client';
+import type { ProjectConfig, ProjectListItem, UserSummary } from '../types';
+
+export const PENDING_JOIN_KEY = 'gpms_pending_join_code';
 
 interface AuthContextValue {
   user: UserSummary | null;
   users: UserSummary[];
   project: ProjectConfig | null;
+  projects: ProjectListItem[];
   enableDemoMode: boolean;
   loading: boolean;
-  loginWithEmail: (email: string, password: string) => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<boolean>;
   registerWithEmail: (input: {
     name: string;
     email: string;
     password: string;
     jobTitle?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   loginDemoUser: (userId: string) => Promise<void>;
-  logout: () => void;
+  selectProject: (projectId: string) => Promise<void>;
+  refreshProjects: () => Promise<ProjectListItem[]>;
   refreshProject: () => Promise<void>;
+  clearActiveProject: () => void;
+  logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -33,10 +45,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserSummary | null>(null);
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [project, setProject] = useState<ProjectConfig | null>(null);
+  const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [enableDemoMode, setEnableDemoMode] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const loadWorkspaceData = useCallback(async () => {
+  const loadProjectContext = useCallback(async (projectId: string) => {
+    setStoredProjectId(projectId);
     const [meRes, usersRes, projRes] = await Promise.all([
       apiFetch<{ user: UserSummary }>('/api/auth/me'),
       apiFetch<UserSummary[]>('/api/users'),
@@ -46,6 +60,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsers(usersRes);
     setProject(projRes);
   }, []);
+
+  const refreshProjects = useCallback(async () => {
+    // Call /api/projects without relying on X-Project-Id
+    const list = await apiFetch<ProjectListItem[]>('/api/projects');
+    setProjects(list);
+    return list;
+  }, []);
+
+  const hydrateAfterAuth = useCallback(
+    async (preferAutoSelectFirst = false): Promise<boolean> => {
+      // Clear stale project header before loading user + project list
+      const storedProjId = getStoredProjectId();
+      setStoredProjectId(null);
+
+      const meRes = await apiFetch<{ user: UserSummary }>('/api/auth/me');
+      setUser(meRes.user);
+
+      // Check if user came from /join/:code
+      const pendingCode = sessionStorage.getItem(PENDING_JOIN_KEY);
+      if (pendingCode) {
+        sessionStorage.removeItem(PENDING_JOIN_KEY);
+        try {
+          const joined = await apiFetch<{ project: ProjectConfig }>('/api/projects/join', {
+            method: 'POST',
+            body: JSON.stringify({ inviteCodeOrLink: pendingCode }),
+          });
+          await refreshProjects();
+          await loadProjectContext(joined.project.id);
+          return true; // auto-joined -> navigate to /dashboard
+        } catch {
+          // fall through to projects hub
+        }
+      }
+
+      const list = await refreshProjects();
+      if (storedProjId && list.some((p) => p.id === storedProjId)) {
+        await loadProjectContext(storedProjId);
+        return false;
+      }
+
+      if (preferAutoSelectFirst && list.length > 0) {
+        await loadProjectContext(list[0].id);
+        return true;
+      }
+
+      setProject(null);
+      setUsers([]);
+      return false;
+    },
+    [loadProjectContext, refreshProjects]
+  );
 
   useEffect(() => {
     apiFetch<{ enableDemoMode: boolean }>('/api/auth/config')
@@ -57,16 +122,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    loadWorkspaceData()
+
+    hydrateAfterAuth(false)
       .catch(() => {
         setStoredToken(null);
+        setStoredProjectId(null);
         setUser(null);
+        setProject(null);
       })
       .finally(() => setLoading(false));
-  }, [loadWorkspaceData]);
+  }, [hydrateAfterAuth]);
 
   const loginWithEmail = useCallback(
     async (email: string, password: string) => {
+      setStoredProjectId(null);
       const res = await apiFetch<{ token: string; user: UserSummary }>(
         '/api/auth/login',
         {
@@ -75,13 +144,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       );
       setStoredToken(res.token);
-      await loadWorkspaceData();
+      return hydrateAfterAuth(false);
     },
-    [loadWorkspaceData]
+    [hydrateAfterAuth]
   );
 
   const registerWithEmail = useCallback(
     async (input: { name: string; email: string; password: string; jobTitle?: string }) => {
+      setStoredProjectId(null);
       const res = await apiFetch<{ token: string; user: UserSummary }>(
         '/api/auth/register',
         {
@@ -90,13 +160,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       );
       setStoredToken(res.token);
-      await loadWorkspaceData();
+      return hydrateAfterAuth(false);
     },
-    [loadWorkspaceData]
+    [hydrateAfterAuth]
   );
 
   const loginDemoUser = useCallback(
     async (userId: string) => {
+      setStoredProjectId(null);
       const res = await apiFetch<{ token: string; user: UserSummary }>(
         '/api/auth/demo-login',
         {
@@ -105,20 +176,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       );
       setStoredToken(res.token);
-      await loadWorkspaceData();
+      await hydrateAfterAuth(true);
     },
-    [loadWorkspaceData]
+    [hydrateAfterAuth]
   );
 
-  const logout = useCallback(() => {
-    setStoredToken(null);
-    setUser(null);
-    setProject(null);
-  }, []);
+  const selectProject = useCallback(
+    async (projectId: string) => {
+      await loadProjectContext(projectId);
+      await refreshProjects();
+    },
+    [loadProjectContext, refreshProjects]
+  );
 
   const refreshProject = useCallback(async () => {
     const projRes = await apiFetch<ProjectConfig>('/api/project');
     setProject(projRes);
+    await refreshProjects();
+  }, [refreshProjects]);
+
+  const clearActiveProject = useCallback(() => {
+    setStoredProjectId(null);
+    setProject(null);
+    setUsers([]);
+  }, []);
+
+  const logout = useCallback(() => {
+    setStoredToken(null);
+    setStoredProjectId(null);
+    setUser(null);
+    setProject(null);
+    setProjects([]);
+    setUsers([]);
   }, []);
 
   return (
@@ -127,13 +216,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         users,
         project,
+        projects,
         enableDemoMode,
         loading,
         loginWithEmail,
         registerWithEmail,
         loginDemoUser,
-        logout,
+        selectProject,
+        refreshProjects,
         refreshProject,
+        clearActiveProject,
+        logout,
       }}
     >
       {children}

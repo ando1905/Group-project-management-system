@@ -29,7 +29,7 @@ ruleRouter.get(
   '/rules',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const [rules, totalMembers] = await Promise.all([
       prisma.projectRule.findMany({
         where: { projectId: project.id },
@@ -41,7 +41,7 @@ ruleRouter.get(
         },
         orderBy: [{ isPinned: 'desc' }, { severity: 'asc' }, { createdAt: 'asc' }],
       }),
-      prisma.user.count(),
+      prisma.projectMember.count({ where: { projectId: project.id } }),
     ]);
 
     const result = rules.map((r) => ({
@@ -61,7 +61,7 @@ ruleRouter.post(
   requireLeader,
   asyncHandler(async (req, res) => {
     const body = createRuleSchema.parse(req.body);
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
 
     const rule = await prisma.$transaction(async (tx) => {
       const created = await tx.projectRule.create({
@@ -95,7 +95,7 @@ ruleRouter.post(
   requireLeader,
   asyncHandler(async (req, res) => {
     const body = applyPresetSchema.parse(req.body ?? {});
-    const project = await getDefaultProject();
+    const project = await getDefaultProject(req);
     const targetType: ProjectTypeKey = body.projectType ?? project.projectType;
     const preset = PROJECT_PRESETS[targetType];
 
@@ -225,7 +225,7 @@ ruleRouter.post(
 
       const [ackCount, totalMembers] = await Promise.all([
         tx.ruleAcknowledgement.count({ where: { ruleId: id } }),
-        tx.user.count(),
+        tx.projectMember.count({ where: { projectId: rule.projectId } }),
       ]);
 
       return { acknowledged: true, ackCount, totalMembers };

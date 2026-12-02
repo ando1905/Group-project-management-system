@@ -26,6 +26,7 @@ export async function seedDatabase(client: PrismaClient) {
     client.comment.deleteMany(),
     client.task.deleteMany(),
     client.milestone.deleteMany(),
+    client.projectMember.deleteMany(),
     client.project.deleteMany(),
     client.user.deleteMany(),
   ]);
@@ -80,12 +81,23 @@ export async function seedDatabase(client: PrismaClient) {
       name: 'Website Quản lý Đồ án Nhóm - Nhóm 04',
       description:
         'Hệ thống quản lý công việc (Backlog/Kanban), Milestone, minh bạch công cụ AI, Đảo Tiến Độ và Báo cáo tiến độ tự động cho đồ án môn Công nghệ Phần mềm.',
+      inviteCode: 'NHOM04IT',
       projectType: 'SOFTWARE',
       kanbanLabels: preset.kanbanLabels,
       recommendedTools: preset.recommendedTools,
       aiContextNote: preset.aiContextNote,
       reminderLeadDays: 3,
     },
+  });
+
+  // 2b. Project Memberships
+  await client.projectMember.createMany({
+    data: [
+      { projectId: project.id, userId: leader.id, role: 'LEADER' },
+      { projectId: project.id, userId: backend.id, role: 'MEMBER' },
+      { projectId: project.id, userId: frontend.id, role: 'MEMBER' },
+      { projectId: project.id, userId: qa.id, role: 'MEMBER' },
+    ],
   });
 
   // 3. Milestones (1 Completed, 1 Active, 1 Planned)

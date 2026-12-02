@@ -17,6 +17,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      projectId?: string;
     }
   }
 }
@@ -58,7 +59,27 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       throw new AppError(401, 'UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ');
     }
 
-    req.user = user;
+    // Resolve per-project membership & role when X-Project-Id header is provided
+    const headerProjectId =
+      typeof req.headers['x-project-id'] === 'string'
+        ? req.headers['x-project-id'].trim()
+        : '';
+
+    if (headerProjectId) {
+      const membership = await prisma.projectMember.findUnique({
+        where: {
+          projectId_userId: { projectId: headerProjectId, userId: user.id },
+        },
+      });
+      if (!membership) {
+        throw new AppError(403, 'NOT_PROJECT_MEMBER', 'Bạn chưa tham gia dự án này');
+      }
+      req.projectId = headerProjectId;
+      req.user = { ...user, role: membership.role };
+    } else {
+      req.user = user;
+    }
+
     next();
   } catch (err) {
     if (err instanceof AppError) {
