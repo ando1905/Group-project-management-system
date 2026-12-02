@@ -139,11 +139,41 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="no-print fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-slate-900/40" onClick={() => setMobileMenu(false)} />
           <div className="relative w-64 bg-white h-full flex flex-col p-4 z-10">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-3">
               <span className="font-bold text-slate-900">Menu dự án</span>
               <button type="button" onClick={() => setMobileMenu(false)}>
                 <X className="w-5 h-5 text-slate-500" />
               </button>
+            </div>
+            <div className="space-y-2 pb-3 mb-3 border-b border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenu(false);
+                  clearActiveProject();
+                  navigate('/projects');
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-700"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Tất cả dự án
+              </button>
+              {project?.inviteCode && (
+                <button
+                  type="button"
+                  onClick={handleCopyInvite}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700"
+                >
+                  {copiedInvite ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Đã copy link mời!
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="w-3.5 h-3.5" /> Copy link mời ({project.inviteCode})
+                    </>
+                  )}
+                </button>
+              )}
             </div>
             <nav className="flex-1 space-y-1">
               {NAV_ITEMS.map(({ to, label, icon: Icon }) => (

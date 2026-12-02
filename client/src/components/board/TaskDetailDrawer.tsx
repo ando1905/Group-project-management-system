@@ -7,9 +7,12 @@ import {
   Trash2,
   Send,
   Plus,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { LinkifiedText } from '../common/LinkifiedText';
 import type {
   MilestoneItem,
   TaskDetail,
@@ -51,12 +54,19 @@ export function TaskDetailDrawer({
   const [remindOpen, setRemindOpen] = useState(false);
   const [remindMsg, setRemindMsg] = useState('');
 
+  // Inline title & description edit
+  const [editingContent, setEditingContent] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+
   const loadTask = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await apiFetch<TaskDetail>(`/api/tasks/${taskId}`);
       setTask(data);
+      setEditTitle(data.title);
+      setEditDescription(data.description);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải chi tiết công việc');
     } finally {
@@ -357,9 +367,86 @@ export function TaskDetailDrawer({
                 </div>
               </div>
 
-              {task.description && (
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-sm text-slate-700 whitespace-pre-wrap break-words">
-                  {task.description}
+              {/* Title & Description (Editable for Leader/Owner) */}
+              {editingContent && canModify ? (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!editTitle.trim()) return;
+                    await patchTask({
+                      title: editTitle.trim(),
+                      description: editDescription,
+                    });
+                    setEditingContent(false);
+                  }}
+                  className="rounded-xl bg-indigo-50/50 border border-indigo-200 p-3.5 space-y-2.5"
+                >
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Tiêu đề công việc
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Mô tả (hỗ trợ dán link URL)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditTitle(task.title);
+                        setEditDescription(task.description);
+                        setEditingContent(false);
+                      }}
+                      className="text-xs text-slate-600 px-2.5 py-1"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Lưu thay đổi
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase text-slate-400">
+                      Mô tả công việc
+                    </span>
+                    {canModify && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingContent(true)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                      >
+                        <Pencil className="w-3 h-3" /> Sửa tiêu đề / mô tả
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-sm text-slate-700 whitespace-pre-wrap break-words">
+                    {task.description ? (
+                      <LinkifiedText text={task.description} />
+                    ) : (
+                      <span className="text-slate-400 italic text-xs">Chưa có mô tả.</span>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -406,7 +493,7 @@ export function TaskDetailDrawer({
                         </p>
                         {u.resultNote && (
                           <p className="text-slate-500">
-                            <strong>Kết quả:</strong> {u.resultNote}
+                            <strong>Kết quả:</strong> <LinkifiedText text={u.resultNote} />
                           </p>
                         )}
                       </div>
@@ -502,7 +589,9 @@ export function TaskDetailDrawer({
                           {new Date(c.createdAt).toLocaleString('vi-VN')}
                         </span>
                       </div>
-                      <p className="text-slate-700 whitespace-pre-wrap break-words">{c.content}</p>
+                      <p className="text-slate-700 whitespace-pre-wrap break-words">
+                        <LinkifiedText text={c.content} />
+                      </p>
                     </div>
                   ))}
                 </div>

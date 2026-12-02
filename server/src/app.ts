@@ -60,6 +60,35 @@ if (env.NODE_ENV !== 'test') {
       },
     })
   );
+
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 25,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: {
+        code: 'AUTH_RATE_LIMITED',
+        message: 'Bạn đã thử đăng nhập/đăng ký quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+      },
+    },
+  });
+  app.use('/api/auth/login', authLimiter);
+  app.use('/api/auth/register', authLimiter);
+
+  const aiReportLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: {
+        code: 'AI_RATE_LIMITED',
+        message: 'Bạn đã tạo báo cáo AI quá nhiều lần liên tiếp. Vui lòng thử lại sau ít phút.',
+      },
+    },
+  });
+  app.use('/api/projects/:id/ai-report', aiReportLimiter);
 }
 
 app.get('/api/health', async (_req, res) => {

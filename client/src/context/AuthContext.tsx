@@ -113,6 +113,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+      setProject(null);
+      setProjects([]);
+      setUsers([]);
+    };
+    window.addEventListener('gpms:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('gpms:unauthorized', onUnauthorized);
+  }, []);
+
+  useEffect(() => {
     apiFetch<{ enableDemoMode: boolean }>('/api/auth/config')
       .then((cfg) => setEnableDemoMode(cfg.enableDemoMode))
       .catch(() => setEnableDemoMode(false));

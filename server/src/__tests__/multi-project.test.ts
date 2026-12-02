@@ -107,5 +107,57 @@ describe('Multi-Project & Invite Link Flow', () => {
       .set('Authorization', `Bearer ${charlieToken}`)
       .send({ inviteCodeOrLink: oldCode });
     expect(oldJoin.status).toBe(404);
+
+    // Anti-IDOR check: Charlie creates his own project (becomes LEADER there)
+    // and tries to read Alice's task or generate AI report for Alice's project -> BLOCKED!
+    const charlieProj = await request(app)
+      .post('/api/projects')
+      .set('Authorization', `Bearer ${charlieToken}`)
+      .send({ name: 'Dự án của Charlie' });
+    const charlieProjId = charlieProj.body.id;
+
+    const aliceTask = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .set('X-Project-Id', projectId)
+      .send({ title: 'Task bí mật của Alice' });
+    expect(aliceTask.status).toBe(201);
+
+    const idorTaskRes = await request(app)
+      .get(`/api/tasks/${aliceTask.body.id}`)
+      .set('Authorization', `Bearer ${charlieToken}`)
+      .set('X-Project-Id', charlieProjId);
+    expect(idorTaskRes.status).toBe(404);
+
+    const idorReportRes = await request(app)
+      .post(`/api/projects/${projectId}/ai-report`)
+      .set('Authorization', `Bearer ${charlieToken}`)
+      .set('X-Project-Id', charlieProjId)
+      .send({ scopeType: 'DATE_RANGE', days: 7 });
+    expect(idorReportRes.status).toBe(403);
+
+    // Member management: Alice cannot leave as sole LEADER, promotes Bob, then leaves cleanly
+    const soleLeave = await request(app)
+      .post(`/api/projects/${projectId}/leave`)
+      .set('Authorization', `Bearer ${aliceToken}`);
+    expect(soleLeave.status).toBe(400);
+
+    const bobUser = await prisma.user.findUniqueOrThrow({ where: { email: 'bob.mp@student.edu.vn' } });
+    const promoteRes = await request(app)
+      .patch(`/api/projects/${projectId}/members/${bobUser.id}`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .send({ role: 'LEADER' });
+    expect(promoteRes.status).toBe(200);
+
+    const aliceLeave = await request(app)
+      .post(`/api/projects/${projectId}/leave`)
+      .set('Authorization', `Bearer ${aliceToken}`);
+    expect(aliceLeave.status).toBe(200);
+
+    // Bob (now LEADER) deletes the project cleanly
+    const delProj = await request(app)
+      .delete(`/api/projects/${projectId}`)
+      .set('Authorization', `Bearer ${bobToken}`);
+    expect(delProj.status).toBe(200);
   });
 });

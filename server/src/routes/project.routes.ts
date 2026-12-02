@@ -218,6 +218,196 @@ projectRouter.post(
   })
 );
 
+const updateMemberRoleSchema = z.object({
+  role: z.enum(['LEADER', 'MEMBER']),
+});
+
+// Change a member's role inside a project (Leader only; blocks demoting the last Leader)
+projectRouter.patch(
+  '/projects/:id/members/:userId',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const projectId = String(req.params.id);
+    const targetUserId = String(req.params.userId);
+    const { role } = updateMemberRoleSchema.parse(req.body);
+
+    const actorMembership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: req.user!.id } },
+    });
+    if (!actorMembership || actorMembership.role !== 'LEADER') {
+      throw new AppError(403, 'FORBIDDEN', 'Chỉ Nhóm trưởng của dự án mới có quyền đổi vai trò');
+    }
+
+    const targetMembership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: targetUserId } },
+      include: { user: { select: { name: true } } },
+    });
+    if (!targetMembership) {
+      throw new AppError(404, 'MEMBER_NOT_FOUND', 'Không tìm thấy thành viên trong dự án');
+    }
+
+    if (targetMembership.role === 'LEADER' && role === 'MEMBER') {
+      const leaderCount = await prisma.projectMember.count({
+        where: { projectId, role: 'LEADER' },
+      });
+      if (leaderCount <= 1) {
+        throw new AppError(
+          400,
+          'LAST_LEADER',
+          'Dự án phải có ít nhất 1 Nhóm trưởng. Hãy chuyển quyền cho thành viên khác trước.'
+        );
+      }
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const m = await tx.projectMember.update({
+        where: { projectId_userId: { projectId, userId: targetUserId } },
+        data: { role },
+      });
+      await logActivity(tx, {
+        projectId,
+        actorId: req.user!.id,
+        entityType: 'PROJECT',
+        entityId: projectId,
+        action: 'MEMBER_ROLE_UPDATED',
+        summary: `${req.user!.name} đổi vai trò của ${targetMembership.user.name} thành ${
+          role === 'LEADER' ? 'Nhóm trưởng' : 'Thành viên'
+        }`,
+        metadata: { targetUserId, role },
+      });
+      return m;
+    });
+
+    res.json(updated);
+  })
+);
+
+// Remove a member from a project (Leader only; cannot remove the last Leader)
+projectRouter.delete(
+  '/projects/:id/members/:userId',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const projectId = String(req.params.id);
+    const targetUserId = String(req.params.userId);
+
+    const actorMembership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: req.user!.id } },
+    });
+    if (!actorMembership || actorMembership.role !== 'LEADER') {
+      throw new AppError(403, 'FORBIDDEN', 'Chỉ Nhóm trưởng của dự án mới có quyền xóa thành viên');
+    }
+
+    const targetMembership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: targetUserId } },
+      include: { user: { select: { name: true } } },
+    });
+    if (!targetMembership) {
+      throw new AppError(404, 'MEMBER_NOT_FOUND', 'Không tìm thấy thành viên trong dự án');
+    }
+
+    if (targetMembership.role === 'LEADER') {
+      const leaderCount = await prisma.projectMember.count({
+        where: { projectId, role: 'LEADER' },
+      });
+      if (leaderCount <= 1) {
+        throw new AppError(
+          400,
+          'LAST_LEADER',
+          'Không thể xóa Nhóm trưởng duy nhất của dự án'
+        );
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      // Unassign tasks owned by removed member in this project
+      await tx.task.updateMany({
+        where: { projectId, assigneeId: targetUserId },
+        data: { assigneeId: null },
+      });
+      await tx.projectMember.delete({
+        where: { projectId_userId: { projectId, userId: targetUserId } },
+      });
+      await logActivity(tx, {
+        projectId,
+        actorId: req.user!.id,
+        entityType: 'PROJECT',
+        entityId: projectId,
+        action: 'MEMBER_REMOVED',
+        summary: `${req.user!.name} đã xóa ${targetMembership.user.name} khỏi dự án`,
+        metadata: { targetUserId },
+      });
+    });
+
+    res.json({ removed: true });
+  })
+);
+
+// Leave a project (any member; blocked if sole LEADER)
+projectRouter.post(
+  '/projects/:id/leave',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const projectId = String(req.params.id);
+    const membership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: req.user!.id } },
+    });
+    if (!membership) {
+      throw new AppError(404, 'NOT_PROJECT_MEMBER', 'Bạn không thuộc dự án này');
+    }
+
+    if (membership.role === 'LEADER') {
+      const leaderCount = await prisma.projectMember.count({
+        where: { projectId, role: 'LEADER' },
+      });
+      if (leaderCount <= 1) {
+        throw new AppError(
+          400,
+          'LAST_LEADER',
+          'Bạn là Nhóm trưởng duy nhất. Hãy chuyển quyền Nhóm trưởng cho người khác trước khi rời, hoặc xóa dự án.'
+        );
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.task.updateMany({
+        where: { projectId, assigneeId: req.user!.id },
+        data: { assigneeId: null },
+      });
+      await tx.projectMember.delete({
+        where: { projectId_userId: { projectId, userId: req.user!.id } },
+      });
+      await logActivity(tx, {
+        projectId,
+        actorId: req.user!.id,
+        entityType: 'PROJECT',
+        entityId: projectId,
+        action: 'MEMBER_LEFT',
+        summary: `${req.user!.name} đã rời khỏi dự án`,
+      });
+    });
+
+    res.json({ left: true });
+  })
+);
+
+// Delete a project (Leader of that project only)
+projectRouter.delete(
+  '/projects/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const projectId = String(req.params.id);
+    const membership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: req.user!.id } },
+    });
+    if (!membership || membership.role !== 'LEADER') {
+      throw new AppError(403, 'FORBIDDEN', 'Chỉ Nhóm trưởng của dự án mới có quyền xóa dự án');
+    }
+
+    await prisma.project.delete({ where: { id: projectId } });
+    res.json({ deleted: true });
+  })
+);
+
 // Active project endpoints
 projectRouter.get(
   '/project',

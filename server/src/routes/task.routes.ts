@@ -199,8 +199,9 @@ taskRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
-    const task = await prisma.task.findUnique({
-      where: { id },
+    const project = await getDefaultProject(req);
+    const task = await prisma.task.findFirst({
+      where: { id, projectId: project.id },
       include: taskDetailInclude,
     });
     if (!task) {
@@ -216,7 +217,10 @@ taskRouter.patch(
   asyncHandler(async (req, res) => {
     const body = updateTaskSchema.parse(req.body);
     const id = String(req.params.id);
-    const existing = await prisma.task.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const existing = await prisma.task.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!existing) {
       throw new AppError(404, 'TASK_NOT_FOUND', 'Không tìm thấy công việc');
     }
@@ -331,7 +335,10 @@ taskRouter.patch(
   asyncHandler(async (req, res) => {
     const body = updateStatusSchema.parse(req.body);
     const id = String(req.params.id);
-    const existing = await prisma.task.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const existing = await prisma.task.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!existing) {
       throw new AppError(404, 'TASK_NOT_FOUND', 'Không tìm thấy công việc');
     }
@@ -389,7 +396,10 @@ taskRouter.delete(
   requireLeader,
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
-    const existing = await prisma.task.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const existing = await prisma.task.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!existing) {
       throw new AppError(404, 'TASK_NOT_FOUND', 'Không tìm thấy công việc');
     }
@@ -416,7 +426,10 @@ taskRouter.post(
   asyncHandler(async (req, res) => {
     const body = createCommentSchema.parse(req.body);
     const id = String(req.params.id);
-    const task = await prisma.task.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const task = await prisma.task.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!task) {
       throw new AppError(404, 'TASK_NOT_FOUND', 'Không tìm thấy công việc');
     }
@@ -454,7 +467,10 @@ taskRouter.post(
   asyncHandler(async (req, res) => {
     const body = createToolUsageSchema.parse(req.body);
     const id = String(req.params.id);
-    const task = await prisma.task.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const task = await prisma.task.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!task) {
       throw new AppError(404, 'TASK_NOT_FOUND', 'Không tìm thấy công việc');
     }
@@ -505,8 +521,12 @@ taskRouter.delete(
   '/tasks/:id/tools/:usageId',
   requireAuth,
   asyncHandler(async (req, res) => {
+    const taskId = String(req.params.id);
     const usageId = String(req.params.usageId);
-    const usage = await prisma.taskToolUsage.findUnique({ where: { id: usageId } });
+    const project = await getDefaultProject(req);
+    const usage = await prisma.taskToolUsage.findFirst({
+      where: { id: usageId, taskId, task: { projectId: project.id } },
+    });
     if (!usage) {
       throw new AppError(404, 'TOOL_USAGE_NOT_FOUND', 'Không tìm thấy nhật ký công cụ');
     }

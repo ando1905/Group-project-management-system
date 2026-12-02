@@ -101,7 +101,10 @@ milestoneRouter.patch(
   asyncHandler(async (req, res) => {
     const body = updateMilestoneSchema.parse(req.body);
     const id = String(req.params.id);
-    const existing = await prisma.milestone.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const existing = await prisma.milestone.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!existing) {
       throw new AppError(404, 'MILESTONE_NOT_FOUND', 'Không tìm thấy Milestone');
     }
@@ -145,7 +148,10 @@ milestoneRouter.delete(
   requireLeader,
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
-    const existing = await prisma.milestone.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const existing = await prisma.milestone.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!existing) {
       throw new AppError(404, 'MILESTONE_NOT_FOUND', 'Không tìm thấy Milestone');
     }

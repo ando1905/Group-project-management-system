@@ -1,5 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Settings, CheckCircle2, Lock, Plus, X, Link2, Copy, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Settings,
+  CheckCircle2,
+  Lock,
+  Plus,
+  X,
+  Link2,
+  Copy,
+  RefreshCw,
+  Users,
+  Trash2,
+  LogOut,
+  Shield,
+} from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
@@ -14,7 +28,8 @@ import type {
 import { TASK_STATUSES } from '../types';
 
 export default function ProjectSettingsPage() {
-  const { user, project, refreshProject } = useAuth();
+  const { user, users, project, selectProject, refreshProject, refreshProjects, clearActiveProject } = useAuth();
+  const navigate = useNavigate();
   const isLeader = user?.role === 'LEADER';
 
   const [presets, setPresets] = useState<ProjectPreset[]>([]);
@@ -60,6 +75,73 @@ export default function ProjectSettingsPage() {
     await refreshProject();
     setSavedMsg('Đã tạo link mời dự án mới thành công!');
     setTimeout(() => setSavedMsg(null), 3500);
+  };
+
+  const handleToggleMemberRole = async (memberId: string, currentRole: 'LEADER' | 'MEMBER') => {
+    if (!project || !isLeader) return;
+    const nextRole = currentRole === 'LEADER' ? 'MEMBER' : 'LEADER';
+    setError(null);
+    try {
+      await apiFetch(`/api/projects/${project.id}/members/${memberId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role: nextRole }),
+      });
+      await selectProject(project.id);
+      setSavedMsg('Đã cập nhật vai trò thành viên thành công!');
+      setTimeout(() => setSavedMsg(null), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể đổi vai trò');
+    }
+  };
+
+  const handleRemoveMember = async (memberId: string, memberName: string) => {
+    if (!project || !isLeader) return;
+    if (!confirm(`Xóa "${memberName}" khỏi dự án này?`)) return;
+    setError(null);
+    try {
+      await apiFetch(`/api/projects/${project.id}/members/${memberId}`, {
+        method: 'DELETE',
+      });
+      await selectProject(project.id);
+      setSavedMsg(`Đã xóa ${memberName} khỏi dự án.`);
+      setTimeout(() => setSavedMsg(null), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa thành viên');
+    }
+  };
+
+  const handleLeaveProject = async () => {
+    if (!project) return;
+    if (!confirm(`Bạn chắc chắn muốn rời khỏi dự án "${project.name}"?`)) return;
+    setError(null);
+    try {
+      await apiFetch(`/api/projects/${project.id}/leave`, { method: 'POST' });
+      clearActiveProject();
+      await refreshProjects();
+      navigate('/projects', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể rời dự án');
+    }
+  };
+
+  const handleDeleteProject = async () => {
+    if (!project || !isLeader) return;
+    if (
+      !confirm(
+        `XÓA VĨNH VIỄN dự án "${project.name}" cùng toàn bộ task, milestone, nội quy và báo cáo? Thao tác này không thể hoàn tác.`
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      await apiFetch(`/api/projects/${project.id}`, { method: 'DELETE' });
+      clearActiveProject();
+      await refreshProjects();
+      navigate('/projects', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa dự án');
+    }
   };
 
   useEffect(() => {
@@ -369,6 +451,106 @@ export default function ProjectSettingsPage() {
           )}
         </div>
       </form>
+
+      {/* Member Management Section */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-indigo-600" />
+              Thành viên trong dự án ({users.length})
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Nhóm trưởng có thể chuyển quyền Nhóm trưởng hoặc xóa thành viên khỏi dự án.
+            </p>
+          </div>
+        </div>
+
+        <div className="divide-y divide-slate-100">
+          {users.map((m) => (
+            <div key={m.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-9 h-9 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: m.avatarColor }}
+                >
+                  {m.name.slice(0, 1)}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-semibold text-slate-900 truncate">
+                      {m.name} {m.id === user?.id ? '(Bạn)' : ''}
+                    </p>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        m.role === 'LEADER'
+                          ? 'bg-indigo-100 text-indigo-700'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {m.role === 'LEADER' ? 'NHÓM TRƯỞNG' : 'THÀNH VIÊN'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 truncate">
+                    {m.email} • {m.jobTitle}
+                  </p>
+                </div>
+              </div>
+
+              {isLeader && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMemberRole(m.id, m.role)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-indigo-300 text-xs font-medium text-slate-700 hover:text-indigo-700"
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    {m.role === 'LEADER' ? 'Hạ xuống Thành viên' : 'Nâng làm Nhóm trưởng'}
+                  </button>
+                  {m.id !== user?.id && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMember(m.id, m.name)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      title="Xóa khỏi dự án"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Danger Zone: Leave / Delete Project */}
+      <div className="bg-white rounded-2xl border border-rose-200 p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-rose-900">Vùng thao tác nhạy cảm</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Rời khỏi dự án (nếu bạn là Nhóm trưởng duy nhất, cần chuyển quyền trước) hoặc xóa vĩnh viễn dự án.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleLeaveProject}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-300 text-rose-700 text-xs font-semibold hover:bg-rose-50"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Rời dự án
+          </button>
+          {isLeader && (
+            <button
+              type="button"
+              onClick={handleDeleteProject}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Xóa dự án
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

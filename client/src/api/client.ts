@@ -61,6 +61,10 @@ export async function apiFetch<T>(
 
   if (res.status === 401) {
     setStoredToken(null);
+    setStoredProjectId(null);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gpms:unauthorized'));
+    }
   }
 
   if (!res.ok) {

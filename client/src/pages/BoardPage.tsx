@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Search, KanbanSquare, List, Flag } from 'lucide-react';
+import { Plus, Search, KanbanSquare, List, Flag, Pencil, Trash2 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { BacklogTable } from '../components/board/BacklogTable';
 import { KanbanBoard } from '../components/board/KanbanBoard';
@@ -9,7 +9,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { useAuth } from '../context/AuthContext';
-import type { MilestoneItem, TaskListItem, TaskStatus } from '../types';
+import type { MilestoneItem, MilestoneStatus, TaskListItem, TaskStatus } from '../types';
 
 export default function BoardPage() {
   const { user, users, project } = useAuth();
@@ -32,8 +32,10 @@ export default function BoardPage() {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [showCreateTask, setShowCreateTask] = useState(false);
   const [showMilestoneForm, setShowMilestoneForm] = useState(false);
+  const [editingMilestoneId, setEditingMilestoneId] = useState<string | null>(null);
   const [msTitle, setMsTitle] = useState('');
   const [msDue, setMsDue] = useState('');
+  const [msStatus, setMsStatus] = useState<MilestoneStatus>('PLANNED');
 
   const loadData = useCallback(async () => {
     setError(null);
@@ -79,24 +81,54 @@ export default function BoardPage() {
     }
   };
 
-  const handleCreateMilestone = async (e: FormEvent) => {
+  const handleSaveMilestone = async (e: FormEvent) => {
     e.preventDefault();
     if (!msTitle.trim()) return;
     try {
-      await apiFetch('/api/milestones', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: msTitle.trim(),
-          dueDate: msDue ? new Date(`${msDue}T17:00:00`).toISOString() : null,
-          status: 'PLANNED',
-        }),
-      });
+      const payload = {
+        title: msTitle.trim(),
+        dueDate: msDue ? new Date(`${msDue}T17:00:00`).toISOString() : null,
+        status: msStatus,
+      };
+      if (editingMilestoneId) {
+        await apiFetch(`/api/milestones/${editingMilestoneId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiFetch('/api/milestones', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
       setMsTitle('');
       setMsDue('');
+      setMsStatus('PLANNED');
+      setEditingMilestoneId(null);
       setShowMilestoneForm(false);
       await loadData();
     } catch (err) {
-      setToast(err instanceof Error ? err.message : 'Không thể tạo Milestone');
+      setToast(err instanceof Error ? err.message : 'Không thể lưu Milestone');
+      setTimeout(() => setToast(null), 3500);
+    }
+  };
+
+  const handleEditMilestone = (m: MilestoneItem) => {
+    setEditingMilestoneId(m.id);
+    setMsTitle(m.title);
+    setMsDue(m.dueDate ? m.dueDate.slice(0, 10) : '');
+    setMsStatus(m.status);
+    setShowMilestoneForm(true);
+  };
+
+  const handleDeleteMilestone = async (m: MilestoneItem) => {
+    if (!confirm(`Xóa Milestone "${m.title}"? Các công việc bên trong sẽ không bị xóa.`)) return;
+    try {
+      await apiFetch(`/api/milestones/${m.id}`, { method: 'DELETE' });
+      if (milestoneFilter === m.id) setMilestoneFilter('');
+      await loadData();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Không thể xóa Milestone');
       setTimeout(() => setToast(null), 3500);
     }
   };
@@ -150,15 +182,15 @@ export default function BoardPage() {
         </div>
       )}
 
-      {/* Leader Quick Milestone Creator */}
+      {/* Leader Quick Milestone Creator / Editor */}
       {showMilestoneForm && isLeader && (
         <form
-          onSubmit={handleCreateMilestone}
+          onSubmit={handleSaveMilestone}
           className="bg-white rounded-2xl border border-indigo-200 p-4 flex flex-wrap items-end gap-3"
         >
-          <div className="flex-1 min-w-[220px]">
+          <div className="flex-1 min-w-[200px]">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Tên Milestone mới
+              {editingMilestoneId ? 'Chỉnh sửa tên Milestone' : 'Tên Milestone mới'}
             </label>
             <input
               type="text"
@@ -170,6 +202,18 @@ export default function BoardPage() {
             />
           </div>
           <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Trạng thái</label>
+            <select
+              value={msStatus}
+              onChange={(e) => setMsStatus(e.target.value as MilestoneStatus)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+            >
+              <option value="PLANNED">Kế hoạch (Planned)</option>
+              <option value="ACTIVE">Đang chạy (Active)</option>
+              <option value="COMPLETED">Hoàn thành (Completed)</option>
+            </select>
+          </div>
+          <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Hạn chót</label>
             <input
               type="date"
@@ -178,23 +222,37 @@ export default function BoardPage() {
               className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
-          >
-            Lưu Milestone
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowMilestoneForm(false);
+                setEditingMilestoneId(null);
+                setMsTitle('');
+                setMsDue('');
+                setMsStatus('PLANNED');
+              }}
+              className="px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-600"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+            >
+              {editingMilestoneId ? 'Cập nhật' : 'Lưu Milestone'}
+            </button>
+          </div>
         </form>
       )}
 
       {/* Milestones Strip */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {milestones.map((m) => (
-          <button
+          <div
             key={m.id}
-            type="button"
             onClick={() => setMilestoneFilter((cur) => (cur === m.id ? '' : m.id))}
-            className={`text-left rounded-2xl p-4 border transition bg-white ${
+            className={`cursor-pointer rounded-2xl p-4 border transition bg-white ${
               milestoneFilter === m.id
                 ? 'border-indigo-500 ring-2 ring-indigo-100'
                 : 'border-slate-200 hover:border-slate-300'
@@ -202,7 +260,35 @@ export default function BoardPage() {
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-bold text-slate-900 truncate">{m.title}</p>
-              <span className="text-xs font-bold text-indigo-700">{m.progressPercent}%</span>
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-xs font-bold text-indigo-700 mr-1">{m.progressPercent}%</span>
+                {isLeader && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleEditMilestone(m);
+                      }}
+                      className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                      title="Sửa Milestone"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteMilestone(m);
+                      }}
+                      className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      title="Xóa Milestone"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-2.5">
               <div
@@ -218,7 +304,7 @@ export default function BoardPage() {
                 <span>Hạn: {new Date(m.dueDate).toLocaleDateString('vi-VN')}</span>
               )}
             </div>
-          </button>
+          </div>
         ))}
       </div>
 

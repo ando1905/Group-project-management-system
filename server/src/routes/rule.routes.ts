@@ -152,7 +152,10 @@ ruleRouter.patch(
   asyncHandler(async (req, res) => {
     const body = updateRuleSchema.parse(req.body);
     const id = String(req.params.id);
-    const existing = await prisma.projectRule.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const existing = await prisma.projectRule.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!existing) {
       throw new AppError(404, 'RULE_NOT_FOUND', 'Không tìm thấy nội quy');
     }
@@ -184,7 +187,10 @@ ruleRouter.delete(
   requireLeader,
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
-    const existing = await prisma.projectRule.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const existing = await prisma.projectRule.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!existing) {
       throw new AppError(404, 'RULE_NOT_FOUND', 'Không tìm thấy nội quy');
     }
@@ -199,7 +205,10 @@ ruleRouter.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
-    const rule = await prisma.projectRule.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const rule = await prisma.projectRule.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!rule) {
       throw new AppError(404, 'RULE_NOT_FOUND', 'Không tìm thấy nội quy');
     }

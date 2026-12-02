@@ -98,17 +98,23 @@ calendarRouter.post(
     const body = createReminderSchema.parse(req.body);
     const project = await getDefaultProject(req);
 
-    const [task, recipient] = await Promise.all([
-      prisma.task.findUnique({ where: { id: body.taskId } }),
-      prisma.user.findUnique({ where: { id: body.recipientId } }),
+    const [task, recipientMembership] = await Promise.all([
+      prisma.task.findFirst({ where: { id: body.taskId, projectId: project.id } }),
+      prisma.projectMember.findUnique({
+        where: {
+          projectId_userId: { projectId: project.id, userId: body.recipientId },
+        },
+        include: { user: true },
+      }),
     ]);
 
     if (!task) {
-      throw new AppError(404, 'TASK_NOT_FOUND', 'Không tìm thấy công việc');
+      throw new AppError(404, 'TASK_NOT_FOUND', 'Không tìm thấy công việc trong dự án này');
     }
-    if (!recipient) {
-      throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy thành viên nhận nhắc nhở');
+    if (!recipientMembership) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'Thành viên nhận nhắc nhở không thuộc dự án này');
     }
+    const recipient = recipientMembership.user;
 
     const reminder = await prisma.$transaction(async (tx) => {
       const created = await tx.reminder.create({
@@ -148,7 +154,10 @@ calendarRouter.patch(
   requireAuth,
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
-    const existing = await prisma.reminder.findUnique({ where: { id } });
+    const project = await getDefaultProject(req);
+    const existing = await prisma.reminder.findFirst({
+      where: { id, projectId: project.id },
+    });
     if (!existing) {
       throw new AppError(404, 'REMINDER_NOT_FOUND', 'Không tìm thấy nhắc nhở');
     }
