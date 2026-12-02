@@ -7,6 +7,7 @@ import { authRouter } from './routes/auth.routes.js';
 import { calendarRouter } from './routes/calendar.routes.js';
 import { milestoneRouter } from './routes/milestone.routes.js';
 import { projectRouter } from './routes/project.routes.js';
+import { reportRouter } from './routes/report.routes.js';
 import { reviewRouter } from './routes/review.routes.js';
 import { ruleRouter } from './routes/rule.routes.js';
 import { taskRouter } from './routes/task.routes.js';
@@ -42,5 +43,6 @@ app.use('/api', taskRouter);
 app.use('/api', calendarRouter);
 app.use('/api', reviewRouter);
 app.use('/api', analyticsRouter);
+app.use('/api', reportRouter);
 
 app.use(errorHandler);
