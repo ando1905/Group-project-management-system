@@ -1,0 +1,334 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  LEADER
+  MEMBER
+}
+
+enum ProjectType {
+  SOFTWARE
+  RESEARCH
+  PRESENTATION
+  CUSTOM
+}
+
+enum MilestoneStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+}
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ToolCategory {
+  AI
+  DEV
+  DESIGN
+  RESEARCH
+  OTHER
+}
+
+enum RuleCategory {
+  DEADLINE
+  REVIEW
+  AI_TOOL
+  COMMUNICATION
+  GENERAL
+}
+
+enum RuleSeverity {
+  REQUIRED
+  RECOMMENDED
+}
+
+enum ReviewType {
+  SELF
+  LEADER_TO_MEMBER
+  MEMBER_TO_LEADER
+}
+
+enum ProgressRating {
+  EXCEEDED
+  ON_TRACK
+  SLIGHTLY_BEHIND
+  AT_RISK
+}
+
+enum ReportScopeType {
+  DATE_RANGE
+  MILESTONE
+}
+
+enum ReportSource {
+  AI
+  FALLBACK
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         UserRole @default(MEMBER)
+  jobTitle     String   @default("Thành viên") @map("job_title") @db.VarChar(80)
+  avatarColor  String   @default("#4F46E5") @map("avatar_color") @db.VarChar(20)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  assignedTasks        Task[]                @relation("TaskAssignee")
+  createdTasks         Task[]                @relation("TaskCreator")
+  comments             Comment[]
+  toolUsages           TaskToolUsage[]
+  createdRules         ProjectRule[]         @relation("RuleCreator")
+  ruleAcknowledgements RuleAcknowledgement[]
+  sentReminders        Reminder[]            @relation("ReminderSender")
+  receivedReminders    Reminder[]            @relation("ReminderRecipient")
+  writtenReviews       TeamReview[]          @relation("ReviewAuthor")
+  receivedReviews      TeamReview[]          @relation("ReviewTarget")
+  activityLogs         ActivityLog[]
+  progressReports      ProgressReport[]
+
+  @@map("users")
+}
+
+model Project {
+  id               String      @id @default(uuid()) @db.Uuid
+  name             String      @db.VarChar(200)
+  description      String      @default("") @db.Text
+  projectType      ProjectType @default(SOFTWARE) @map("project_type")
+  kanbanLabels     Json        @map("kanban_labels")
+  recommendedTools Json        @map("recommended_tools")
+  aiContextNote    String      @default("") @map("ai_context_note") @db.Text
+  reminderLeadDays Int         @default(3) @map("reminder_lead_days")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  milestones      Milestone[]
+  tasks           Task[]
+  rules           ProjectRule[]
+  reminders       Reminder[]
+  teamReviews     TeamReview[]
+  activityLogs    ActivityLog[]
+  progressReports ProgressReport[]
+
+  @@map("projects")
+}
+
+model Milestone {
+  id          String          @id @default(uuid()) @db.Uuid
+  projectId   String          @map("project_id") @db.Uuid
+  title       String          @db.VarChar(200)
+  description String          @default("") @db.Text
+  startDate   DateTime?       @map("start_date")
+  dueDate     DateTime?       @map("due_date")
+  status      MilestoneStatus @default(PLANNED)
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks           Task[]
+  teamReviews     TeamReview[]
+  progressReports ProgressReport[]
+
+  @@index([projectId, status])
+  @@map("milestones")
+}
+
+model Task {
+  id          String       @id @default(uuid()) @db.Uuid
+  projectId   String       @map("project_id") @db.Uuid
+  milestoneId String?      @map("milestone_id") @db.Uuid
+  title       String       @db.VarChar(255)
+  description String       @default("") @db.Text
+  status      TaskStatus   @default(BACKLOG)
+  priority    TaskPriority @default(MEDIUM)
+  assigneeId  String?      @map("assignee_id") @db.Uuid
+  createdById String       @map("created_by") @db.Uuid
+  dueDate     DateTime?    @map("due_date")
+  completedAt DateTime?    @map("completed_at")
+  position    Int          @default(0)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone  Milestone?      @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  assignee   User?           @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy  User            @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  comments   Comment[]
+  toolUsages TaskToolUsage[]
+  reminders  Reminder[]
+
+  @@index([projectId, status, dueDate])
+  @@index([projectId, milestoneId, status])
+  @@index([projectId, assigneeId, status])
+  @@map("tasks")
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@map("comments")
+}
+
+model TaskToolUsage {
+  id         String       @id @default(uuid()) @db.Uuid
+  taskId     String       @map("task_id") @db.Uuid
+  userId     String       @map("user_id") @db.Uuid
+  toolName   String       @map("tool_name") @db.VarChar(120)
+  category   ToolCategory @default(OTHER)
+  purpose    String       @db.Text
+  resultNote String?      @map("result_note") @db.Text
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("task_tool_usages")
+}
+
+model ProjectRule {
+  id          String       @id @default(uuid()) @db.Uuid
+  projectId   String       @map("project_id") @db.Uuid
+  title       String       @db.VarChar(200)
+  description String       @default("") @db.Text
+  category    RuleCategory @default(GENERAL)
+  severity    RuleSeverity @default(RECOMMENDED)
+  isPinned    Boolean      @default(false) @map("is_pinned")
+  isActive    Boolean      @default(true) @map("is_active")
+  createdById String       @map("created_by") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  project          Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy        User                  @relation("RuleCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  acknowledgements RuleAcknowledgement[]
+
+  @@index([projectId, isActive, isPinned])
+  @@map("project_rules")
+}
+
+model RuleAcknowledgement {
+  id             String   @id @default(uuid()) @db.Uuid
+  ruleId         String   @map("rule_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  acknowledgedAt DateTime @default(now()) @map("acknowledged_at")
+
+  rule ProjectRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, userId])
+  @@map("rule_acknowledgements")
+}
+
+model Reminder {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  taskId      String    @map("task_id") @db.Uuid
+  senderId    String    @map("sender_id") @db.Uuid
+  recipientId String    @map("recipient_id") @db.Uuid
+  message     String    @db.Text
+  isRead      Boolean   @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  sender    User    @relation("ReminderSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient User    @relation("ReminderRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, isRead, createdAt(sort: Desc)])
+  @@map("reminders")
+}
+
+model TeamReview {
+  id             String         @id @default(uuid()) @db.Uuid
+  projectId      String         @map("project_id") @db.Uuid
+  milestoneId    String?        @map("milestone_id") @db.Uuid
+  scopeKey       String         @map("scope_key") @db.VarChar(80)
+  reviewType     ReviewType     @map("review_type")
+  reviewerId     String         @map("reviewer_id") @db.Uuid
+  targetUserId   String         @map("target_user_id") @db.Uuid
+  score          Decimal        @db.Decimal(3, 1)
+  progressRating ProgressRating @map("progress_rating")
+  comment        String         @default("") @db.Text
+  isAnonymous    Boolean        @default(false) @map("is_anonymous")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone  Milestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  reviewer   User       @relation("ReviewAuthor", fields: [reviewerId], references: [id], onDelete: Cascade)
+  targetUser User       @relation("ReviewTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, scopeKey, reviewType, reviewerId, targetUserId])
+  @@index([projectId, scopeKey, reviewType])
+  @@map("team_reviews")
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  projectId  String   @map("project_id") @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  entityType String   @map("entity_type") @db.VarChar(50)
+  entityId   String   @map("entity_id") @db.Uuid
+  action     String   @db.VarChar(60)
+  summary    String   @db.Text
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
+}
+
+model ProgressReport {
+  id              String          @id @default(uuid()) @db.Uuid
+  projectId       String          @map("project_id") @db.Uuid
+  createdById     String          @map("created_by") @db.Uuid
+  scopeType       ReportScopeType @map("scope_type")
+  milestoneId     String?         @map("milestone_id") @db.Uuid
+  dateFrom        DateTime?       @map("date_from")
+  dateTo          DateTime?       @map("date_to")
+  includeReviews  Boolean         @default(false) @map("include_reviews")
+  source          ReportSource    @default(AI)
+  contentJson     Json            @map("content_json")
+  contentMarkdown String          @map("content_markdown") @db.Text
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User       @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  milestone Milestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@map("progress_reports")
+}
