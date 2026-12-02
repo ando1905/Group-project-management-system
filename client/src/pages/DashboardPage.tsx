@@ -17,12 +17,14 @@ import {
   Activity,
   ArrowUpRight,
   RefreshCw,
+  Download,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { IslandSvgScene } from '../components/island/IslandSvgScene';
+import { downloadCsv } from '../utils/export';
 import type {
   ActivityLogItem,
   ContributionsResponse,
@@ -242,9 +244,50 @@ export default function DashboardPage() {
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 overflow-x-auto">
-          <h2 className="text-sm font-bold text-slate-900 mb-4">
-            Chi tiết chỉ số đóng góp thành viên
-          </h2>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-sm font-bold text-slate-900">
+              Chi tiết chỉ số đóng góp thành viên
+            </h2>
+            <button
+              type="button"
+              onClick={() =>
+                downloadCsv(
+                  `dong-gop-thanh-vien-${new Date().toISOString().slice(0, 10)}.csv`,
+                  [
+                    'Thành viên',
+                    'Email',
+                    'Vai trò',
+                    'Hoàn thành',
+                    'Được giao',
+                    'Tỷ lệ (%)',
+                    'Đúng hạn',
+                    'Trễ hạn',
+                    'Quá hạn',
+                    'Hoạt động',
+                    'Điểm gợi ý',
+                  ],
+                  contrib.members.map((m) => [
+                    m.user.name,
+                    m.user.email,
+                    m.user.role,
+                    m.completedTasks,
+                    m.assignedTasks,
+                    m.completionRate,
+                    m.onTimeCompleted,
+                    m.lateCompleted,
+                    m.overdueOpen,
+                    m.activityCount,
+                    m.suggestedScore ?? '',
+                  ])
+                )
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:border-emerald-300 text-xs font-semibold text-slate-700 hover:text-emerald-700"
+              title="Xuất bảng đóng góp ra file Excel (.csv)"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600" />
+              Xuất CSV
+            </button>
+          </div>
           <table className="w-full text-xs text-left">
             <thead className="text-slate-500 border-b border-slate-200">
               <tr>

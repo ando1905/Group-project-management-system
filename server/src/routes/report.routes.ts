@@ -101,3 +101,24 @@ reportRouter.get(
     res.json(report);
   })
 );
+
+reportRouter.delete(
+  '/projects/:id/ai-reports/:reportId',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const projectId = String(req.params.id);
+    const reportId = String(req.params.reportId);
+    await assertProjectMembership(projectId, req.user!.id, true);
+
+    const existing = await prisma.progressReport.findFirst({
+      where: { id: reportId, projectId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo tiến độ');
+    }
+
+    await prisma.progressReport.delete({ where: { id: reportId } });
+    res.status(204).send();
+  })
+);

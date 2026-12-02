@@ -40,6 +40,23 @@
   }
 }
 
+@keyframes rainFall {
+  0% {
+    transform: translate(0px, -10px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(-10px, 28px);
+    opacity: 0;
+  }
+}
+
 .animate-wave {
   animation: waveFloat 4s ease-in-out infinite;
 }
@@ -54,6 +71,10 @@
 
 .animate-island-float {
   animation: islandFloat 5s ease-in-out infinite;
+}
+
+.animate-rain {
+  animation: rainFall 1.3s linear infinite;
 }
 
 @media print {

@@ -8,13 +8,17 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { apiFetch, downloadTextFile } from '../api/client';
+import { ConfirmModal } from '../components/common/ConfirmModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { useAuth } from '../context/AuthContext';
 import type { MilestoneItem, ProgressReportItem } from '../types';
+import { copyTextSafe } from '../utils/export';
 
 export default function ReportsPage() {
   const { user, project } = useAuth();
@@ -31,8 +35,10 @@ export default function ReportsPage() {
 
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [deletingReport, setDeletingReport] = useState<ProgressReportItem | null>(null);
 
   const loadDetail = useCallback(
     async (reportId: string) => {
@@ -47,7 +53,7 @@ export default function ReportsPage() {
 
   const loadAll = useCallback(async () => {
     if (!project) return;
-    setError(null);
+    setLoadError(null);
     try {
       const [mRes, hRes] = await Promise.all([
         apiFetch<MilestoneItem[]>('/api/milestones'),
@@ -61,9 +67,11 @@ export default function ReportsPage() {
       }
       if (hRes.length > 0) {
         await loadDetail(hRes[0].id);
+      } else {
+        setSelected(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải lịch sử báo cáo');
+      setLoadError(err instanceof Error ? err.message : 'Không thể tải lịch sử báo cáo');
     } finally {
       setLoading(false);
     }
@@ -76,7 +84,7 @@ export default function ReportsPage() {
   const handleGenerate = async () => {
     if (!project || !isLeader) return;
     setGenerating(true);
-    setError(null);
+    setActionError(null);
     try {
       const created = await apiFetch<ProgressReportItem>(
         `/api/projects/${project.id}/ai-report`,
@@ -96,17 +104,44 @@ export default function ReportsPage() {
       );
       setHistory(hRes);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Tạo báo cáo thất bại');
+      setActionError(err instanceof Error ? err.message : 'Tạo báo cáo thất bại');
     } finally {
       setGenerating(false);
     }
   };
 
+  const handleDeleteReport = async () => {
+    if (!project || !deletingReport) return;
+    const target = deletingReport;
+    setDeletingReport(null);
+    setActionError(null);
+    try {
+      await apiFetch(`/api/projects/${project.id}/ai-reports/${target.id}`, {
+        method: 'DELETE',
+      });
+      const nextHistory = history.filter((item) => item.id !== target.id);
+      setHistory(nextHistory);
+      if (selected?.id === target.id) {
+        if (nextHistory.length > 0) {
+          await loadDetail(nextHistory[0].id);
+        } else {
+          setSelected(null);
+        }
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể xóa báo cáo');
+    }
+  };
+
   const handleCopy = async () => {
     if (!selected?.contentMarkdown) return;
-    await navigator.clipboard.writeText(selected.contentMarkdown);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    const ok = await copyTextSafe(selected.contentMarkdown);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } else {
+      setActionError('Trình duyệt không hỗ trợ copy tự động — bạn hãy dùng nút Tải file .md.');
+    }
   };
 
   const handleDownload = () => {
@@ -118,7 +153,7 @@ export default function ReportsPage() {
   };
 
   if (loading) return <LoadingState label="Đang tải Báo cáo tiến độ AI..." />;
-  if (error) return <ErrorState message={error} onRetry={loadAll} />;
+  if (loadError) return <ErrorState message={loadError} onRetry={loadAll} />;
 
   const c = selected?.contentJson;
 
@@ -135,6 +170,19 @@ export default function ReportsPage() {
           </p>
         </div>
       </div>
+
+      {actionError && (
+        <div className="no-print rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between gap-2 text-xs text-rose-700">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-rose-500 hover:text-rose-700"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Leader Generator Bar */}
       {isLeader && (
@@ -216,11 +264,10 @@ export default function ReportsPage() {
           ) : (
             <div className="space-y-2">
               {history.map((item) => (
-                <button
+                <div
                   key={item.id}
-                  type="button"
                   onClick={() => loadDetail(item.id)}
-                  className={`w-full text-left rounded-xl p-3 border transition bg-white ${
+                  className={`w-full text-left rounded-xl p-3 border transition bg-white cursor-pointer ${
                     selected?.id === item.id
                       ? 'border-indigo-500 ring-2 ring-indigo-100'
                       : 'border-slate-200 hover:border-slate-300'
@@ -236,9 +283,24 @@ export default function ReportsPage() {
                     >
                       {item.source === 'AI' ? 'AI (Gemini)' : 'Fallback Mode'}
                     </span>
-                    <span className="text-[11px] text-slate-400">
-                      {new Date(item.createdAt).toLocaleDateString('vi-VN')}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(item.createdAt).toLocaleDateString('vi-VN')}
+                      </span>
+                      {isLeader && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeletingReport(item);
+                          }}
+                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="Xóa báo cáo này"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <p className="text-xs font-semibold text-slate-800 mt-1.5 truncate">
                     {item.milestone ? item.milestone.title : 'Báo cáo theo khoảng ngày'}
@@ -250,7 +312,7 @@ export default function ReportsPage() {
                       minute: '2-digit',
                     })}
                   </p>
-                </button>
+                </div>
               ))}
             </div>
           )}
@@ -449,6 +511,16 @@ export default function ReportsPage() {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(deletingReport)}
+        title="Xóa báo cáo tiến độ"
+        description="Bạn chắc chắn muốn xóa bản báo cáo này khỏi lịch sử dự án? Thao tác không thể hoàn tác."
+        confirmText="Xóa báo cáo"
+        danger
+        onCancel={() => setDeletingReport(null)}
+        onConfirm={handleDeleteReport}
+      />
     </div>
   );
 }

@@ -1,19 +1,31 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { LoadingState } from './components/common/LoadingState';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import BoardPage from './pages/BoardPage';
-import CalendarPage from './pages/CalendarPage';
-import DashboardPage from './pages/DashboardPage';
-import IslandPage from './pages/IslandPage';
-import JoinProjectPage from './pages/JoinProjectPage';
-import LoginPage from './pages/LoginPage';
-import ProfilePage from './pages/ProfilePage';
-import ProjectSettingsPage from './pages/ProjectSettingsPage';
-import ProjectsHubPage from './pages/ProjectsHubPage';
-import ReportsPage from './pages/ReportsPage';
-import ReviewsPage from './pages/ReviewsPage';
-import RulesPage from './pages/RulesPage';
+
+const BoardPage = lazy(() => import('./pages/BoardPage'));
+const CalendarPage = lazy(() => import('./pages/CalendarPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const IslandPage = lazy(() => import('./pages/IslandPage'));
+const JoinProjectPage = lazy(() => import('./pages/JoinProjectPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const ProjectSettingsPage = lazy(() => import('./pages/ProjectSettingsPage'));
+const ProjectsHubPage = lazy(() => import('./pages/ProjectsHubPage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const ReviewsPage = lazy(() => import('./pages/ReviewsPage'));
+const RulesPage = lazy(() => import('./pages/RulesPage'));
+
+function PageFallback() {
+  return (
+    <div className="min-h-[40vh] flex items-center justify-center p-6">
+      <div className="max-w-md w-full">
+        <LoadingState label="Đang tải trang..." />
+      </div>
+    </div>
+  );
+}
 
 function AuthGate({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
@@ -39,17 +51,19 @@ function WorkspaceRoutes() {
   }
   return (
     <AppShell>
-      <Routes>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/island" element={<IslandPage />} />
-        <Route path="/board" element={<BoardPage />} />
-        <Route path="/calendar" element={<CalendarPage />} />
-        <Route path="/rules" element={<RulesPage />} />
-        <Route path="/reviews" element={<ReviewsPage />} />
-        <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/settings" element={<ProjectSettingsPage />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/island" element={<IslandPage />} />
+          <Route path="/board" element={<BoardPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/rules" element={<RulesPage />} />
+          <Route path="/reviews" element={<ReviewsPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/settings" element={<ProjectSettingsPage />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </Suspense>
     </AppShell>
   );
 }
@@ -58,34 +72,36 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/join/:code" element={<JoinProjectPage />} />
-          <Route
-            path="/projects"
-            element={
-              <AuthGate>
-                <ProjectsHubPage />
-              </AuthGate>
-            }
-          />
-          <Route
-            path="/profile"
-            element={
-              <AuthGate>
-                <ProfilePage />
-              </AuthGate>
-            }
-          />
-          <Route
-            path="/*"
-            element={
-              <AuthGate>
-                <WorkspaceRoutes />
-              </AuthGate>
-            }
-          />
-        </Routes>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/join/:code" element={<JoinProjectPage />} />
+            <Route
+              path="/projects"
+              element={
+                <AuthGate>
+                  <ProjectsHubPage />
+                </AuthGate>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <AuthGate>
+                  <ProfilePage />
+                </AuthGate>
+              }
+            />
+            <Route
+              path="/*"
+              element={
+                <AuthGate>
+                  <WorkspaceRoutes />
+                </AuthGate>
+              }
+            />
+          </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   );

@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Search, KanbanSquare, List, Flag, Pencil, Trash2, RefreshCw } from 'lucide-react';
+import {
+  Plus,
+  Search,
+  KanbanSquare,
+  List,
+  Flag,
+  Pencil,
+  Trash2,
+  RefreshCw,
+  Download,
+  UserCheck,
+} from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { BacklogTable } from '../components/board/BacklogTable';
@@ -11,7 +22,14 @@ import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { useAuth } from '../context/AuthContext';
-import type { MilestoneItem, MilestoneStatus, TaskListItem, TaskStatus } from '../types';
+import type {
+  MilestoneItem,
+  MilestoneStatus,
+  TaskListItem,
+  TaskPriority,
+  TaskStatus,
+} from '../types';
+import { downloadCsv } from '../utils/export';
 
 export default function BoardPage() {
   const { user, users, project } = useAuth();
@@ -27,9 +45,18 @@ export default function BoardPage() {
 
   // Filters
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [milestoneFilter, setMilestoneFilter] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState<'' | TaskPriority>('');
   const [overdueOnly, setOverdueOnly] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   // Modals / Drawers
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -47,8 +74,9 @@ export default function BoardPage() {
       const params = new URLSearchParams();
       if (milestoneFilter) params.set('milestoneId', milestoneFilter);
       if (assigneeFilter) params.set('assigneeId', assigneeFilter);
+      if (priorityFilter) params.set('priority', priorityFilter);
       if (overdueOnly) params.set('overdue', 'true');
-      if (search.trim()) params.set('search', search.trim());
+      if (debouncedSearch) params.set('search', debouncedSearch);
 
       const [tRes, mRes] = await Promise.all([
         apiFetch<TaskListItem[]>(`/api/tasks?${params.toString()}`),
@@ -61,7 +89,7 @@ export default function BoardPage() {
     } finally {
       setLoading(false);
     }
-  }, [milestoneFilter, assigneeFilter, overdueOnly, search]);
+  }, [milestoneFilter, assigneeFilter, priorityFilter, overdueOnly, debouncedSearch]);
 
   useEffect(() => {
     loadData();
@@ -161,6 +189,31 @@ export default function BoardPage() {
     DONE: 'Done',
   };
 
+  const handleExportTasksCsv = () => {
+    const priorityLabel: Record<TaskPriority, string> = {
+      HIGH: 'Cao',
+      MEDIUM: 'Trung bình',
+      LOW: 'Thấp',
+    };
+    downloadCsv(
+      `cong-viec-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Tiêu đề', 'Trạng thái', 'Ưu tiên', 'Người phụ trách', 'Milestone', 'Hạn chót', 'Việc con'],
+      tasks.map((t) => {
+        const subTotal = t.subtasks?.length ?? 0;
+        const subDone = t.subtasks?.filter((s) => s.isDone).length ?? 0;
+        return [
+          t.title,
+          kanbanLabels[t.status] ?? t.status,
+          priorityLabel[t.priority],
+          t.assignee?.name ?? 'Chưa phân công',
+          t.milestone?.title ?? '',
+          t.dueDate ? new Date(t.dueDate).toLocaleDateString('vi-VN') : '',
+          subTotal > 0 ? `${subDone}/${subTotal}` : '',
+        ];
+      })
+    );
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -171,7 +224,7 @@ export default function BoardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={refreshing}
@@ -182,10 +235,30 @@ export default function BoardPage() {
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Làm mới</span>
           </button>
+          <button
+            type="button"
+            onClick={handleExportTasksCsv}
+            disabled={tasks.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            title="Xuất danh sách công việc hiện tại ra file Excel (.csv)"
+          >
+            <Download className="w-4 h-4 text-emerald-600" />
+            <span className="hidden sm:inline">Xuất CSV</span>
+          </button>
           {isLeader && (
             <button
               type="button"
-              onClick={() => setShowMilestoneForm((v) => !v)}
+              onClick={() => {
+                if (showMilestoneForm && !editingMilestoneId) {
+                  setShowMilestoneForm(false);
+                } else {
+                  setEditingMilestoneId(null);
+                  setMsTitle('');
+                  setMsDue('');
+                  setMsStatus('PLANNED');
+                  setShowMilestoneForm(true);
+                }
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               <Flag className="w-4 h-4 text-indigo-600" />
@@ -363,6 +436,34 @@ export default function BoardPage() {
             ))}
           </select>
 
+          <select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as '' | TaskPriority)}
+            className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm bg-white"
+          >
+            <option value="">Tất cả ưu tiên</option>
+            <option value="HIGH">Ưu tiên Cao</option>
+            <option value="MEDIUM">Ưu tiên Trung bình</option>
+            <option value="LOW">Ưu tiên Thấp</option>
+          </select>
+
+          {user && (
+            <button
+              type="button"
+              onClick={() =>
+                setAssigneeFilter((cur) => (cur === user.id ? '' : user.id))
+              }
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-xl border transition ${
+                assigneeFilter === user.id
+                  ? 'bg-indigo-600 border-indigo-600 text-white'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              Việc của tôi
+            </button>
+          )}
+
           <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 px-2.5 py-1.5 rounded-xl border border-slate-200 cursor-pointer">
             <input
               type="checkbox"
@@ -407,6 +508,7 @@ export default function BoardPage() {
                 setSearch('');
                 setMilestoneFilter('');
                 setAssigneeFilter('');
+                setPriorityFilter('');
                 setOverdueOnly(false);
               }}
               className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold"

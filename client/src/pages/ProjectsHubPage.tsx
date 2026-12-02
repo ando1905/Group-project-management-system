@@ -34,6 +34,7 @@ import { apiFetch } from '../api/client';
 import { LinkifiedText } from '../components/common/LinkifiedText';
 import { IslandSvgScene } from '../components/island/IslandSvgScene';
 import { useAuth } from '../context/AuthContext';
+import { copyTextSafe } from '../utils/export';
 import type {
   GlobalDeadlinesResponse,
   ProjectConfig,
@@ -508,9 +509,11 @@ export default function ProjectsHubPage() {
   };
 
   const handleCopyInvite = async (projectId: string, code: string) => {
-    await navigator.clipboard.writeText(buildInviteUrl(code));
-    setCopiedId(projectId);
-    setTimeout(() => setCopiedId(null), 2500);
+    const ok = await copyTextSafe(buildInviteUrl(code));
+    if (ok) {
+      setCopiedId(projectId);
+      setTimeout(() => setCopiedId(null), 2500);
+    }
   };
 
   return (
@@ -907,8 +910,19 @@ export default function ProjectsHubPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Chọn loại dự án (gợi ý cột Kanban, công cụ & nội quy)
+                  Chọn loại dự án (mỗi loại có Đảo 2.5D, cột Kanban & công cụ riêng)
                 </label>
+                <div className="mb-2.5">
+                  <IslandSvgScene
+                    size="sm"
+                    percent={85}
+                    weather="SUNNY"
+                    overdueCount={0}
+                    projectType={newType}
+                    showThemeBadge
+                    className="rounded-xl border border-slate-200"
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   {(presets.length > 0
                     ? presets

@@ -18,7 +18,9 @@ import { apiFetch } from '../api/client';
 import { ConfirmModal } from '../components/common/ConfirmModal';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
+import { IslandSvgScene } from '../components/island/IslandSvgScene';
 import { useAuth } from '../context/AuthContext';
+import { copyTextSafe } from '../utils/export';
 import type {
   ProjectPreset,
   ProjectType,
@@ -35,7 +37,8 @@ export default function ProjectSettingsPage() {
 
   const [presets, setPresets] = useState<ProjectPreset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const [projectName, setProjectName] = useState(project?.name ?? '');
@@ -73,9 +76,13 @@ export default function ProjectSettingsPage() {
 
   const handleCopyInvite = async () => {
     if (!inviteUrl) return;
-    await navigator.clipboard.writeText(inviteUrl);
-    setCopiedInvite(true);
-    setTimeout(() => setCopiedInvite(false), 2500);
+    const ok = await copyTextSafe(inviteUrl);
+    if (ok) {
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2500);
+    } else {
+      setActionError('Trình duyệt không cho phép copy tự động — bạn hãy chọn và copy thủ công đường link phía trên.');
+    }
   };
 
   const handleRegenerateInvite = () => {
@@ -97,7 +104,7 @@ export default function ProjectSettingsPage() {
   const handleToggleMemberRole = async (memberId: string, currentRole: 'LEADER' | 'MEMBER') => {
     if (!project || !isLeader) return;
     const nextRole = currentRole === 'LEADER' ? 'MEMBER' : 'LEADER';
-    setError(null);
+    setActionError(null);
     try {
       await apiFetch(`/api/projects/${project.id}/members/${memberId}`, {
         method: 'PATCH',
@@ -107,7 +114,7 @@ export default function ProjectSettingsPage() {
       setSavedMsg('Đã cập nhật vai trò thành viên thành công!');
       setTimeout(() => setSavedMsg(null), 3000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể đổi vai trò');
+      setActionError(err instanceof Error ? err.message : 'Không thể đổi vai trò');
     }
   };
 
@@ -119,7 +126,7 @@ export default function ProjectSettingsPage() {
       confirmText: 'Xóa thành viên',
       danger: true,
       onConfirm: async () => {
-        setError(null);
+        setActionError(null);
         try {
           await apiFetch(`/api/projects/${project.id}/members/${memberId}`, {
             method: 'DELETE',
@@ -128,7 +135,7 @@ export default function ProjectSettingsPage() {
           setSavedMsg(`Đã xóa ${memberName} khỏi dự án.`);
           setTimeout(() => setSavedMsg(null), 3000);
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Không thể xóa thành viên');
+          setActionError(err instanceof Error ? err.message : 'Không thể xóa thành viên');
         }
       },
     });
@@ -142,14 +149,14 @@ export default function ProjectSettingsPage() {
       confirmText: 'Rời dự án',
       danger: true,
       onConfirm: async () => {
-        setError(null);
+        setActionError(null);
         try {
           await apiFetch(`/api/projects/${project.id}/leave`, { method: 'POST' });
           clearActiveProject();
           await refreshProjects();
           navigate('/projects', { replace: true });
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Không thể rời dự án');
+          setActionError(err instanceof Error ? err.message : 'Không thể rời dự án');
         }
       },
     });
@@ -163,14 +170,14 @@ export default function ProjectSettingsPage() {
       confirmText: 'Xóa dự án',
       danger: true,
       onConfirm: async () => {
-        setError(null);
+        setActionError(null);
         try {
           await apiFetch(`/api/projects/${project.id}`, { method: 'DELETE' });
           clearActiveProject();
           await refreshProjects();
           navigate('/projects', { replace: true });
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Không thể xóa dự án');
+          setActionError(err instanceof Error ? err.message : 'Không thể xóa dự án');
         }
       },
     });
@@ -179,7 +186,7 @@ export default function ProjectSettingsPage() {
   useEffect(() => {
     apiFetch<ProjectPreset[]>('/api/project/presets')
       .then(setPresets)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải danh sách mẫu'))
+      .catch((err) => setLoadError(err instanceof Error ? err.message : 'Không thể tải danh sách mẫu'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -206,7 +213,7 @@ export default function ProjectSettingsPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!isLeader) return;
-    setError(null);
+    setActionError(null);
     setSavedMsg(null);
     try {
       await apiFetch('/api/project', {
@@ -225,7 +232,7 @@ export default function ProjectSettingsPage() {
       setSavedMsg('Đã lưu cấu hình dự án & cập nhật nhãn Kanban, công cụ gợi ý thành công!');
       setTimeout(() => setSavedMsg(null), 4000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lưu cấu hình thất bại');
+      setActionError(err instanceof Error ? err.message : 'Lưu cấu hình thất bại');
     }
   };
 
@@ -239,7 +246,7 @@ export default function ProjectSettingsPage() {
   };
 
   if (loading) return <LoadingState label="Đang tải cấu hình dự án..." />;
-  if (error) return <ErrorState message={error} />;
+  if (loadError) return <ErrorState message={loadError} />;
 
   return (
     <div className="space-y-6">
@@ -259,6 +266,15 @@ export default function ProjectSettingsPage() {
         <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-center gap-2.5 text-sm text-amber-900">
           <Lock className="w-4 h-4 shrink-0" />
           Chỉ <strong>Nhóm trưởng</strong> mới có quyền chỉnh sửa loại dự án và cấu hình quy trình. Bạn đang xem ở chế độ chỉ đọc.
+        </div>
+      )}
+
+      {actionError && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 flex items-center justify-between gap-2 text-sm text-rose-700">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError(null)} className="text-rose-500 hover:text-rose-700">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -350,6 +366,24 @@ export default function ProjectSettingsPage() {
               />
             </div>
           </div>
+        </div>
+
+        {/* Live 2.5D Island Preview for Selected Project Type */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">
+              Xem trước Đảo Tiến Độ 2.5D theo Loại dự án đang chọn
+            </h2>
+            <span className="text-xs text-slate-500">Tự đổi giao diện đảo khi bạn chọn Preset bên dưới</span>
+          </div>
+          <IslandSvgScene
+            size="md"
+            percent={85}
+            weather="SUNNY"
+            overdueCount={0}
+            projectType={projectType}
+            showThemeBadge
+          />
         </div>
 
         {/* Preset Selector Cards */}

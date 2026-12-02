@@ -1143,10 +1143,20 @@ export function IslandSvgScene({
             </g>
           </g>
         ) : (
-          <g className="animate-cloud">
-            <ellipse cx="445" cy="54" rx="40" ry="16" fill="#94A3B8" />
-            <ellipse cx="476" cy="48" rx="30" ry="14" fill="#64748B" />
-            <ellipse cx="112" cy="60" rx="32" ry="13" fill="#CBD5E1" />
+          <g>
+            <g className="animate-cloud">
+              <ellipse cx="445" cy="54" rx="40" ry="16" fill="#94A3B8" />
+              <ellipse cx="476" cy="48" rx="30" ry="14" fill="#64748B" />
+              <ellipse cx="112" cy="60" rx="32" ry="13" fill="#CBD5E1" />
+            </g>
+            {/* Subtle slanted rain streaks when overdue / cloudy */}
+            <g className="animate-rain" stroke="#E2E8F0" strokeWidth="1.6" strokeLinecap="round">
+              <line x1="98" y1="80" x2="92" y2="96" />
+              <line x1="126" y1="84" x2="120" y2="100" />
+              <line x1="428" y1="78" x2="422" y2="94" />
+              <line x1="454" y1="82" x2="448" y2="98" />
+              <line x1="480" y1="76" x2="474" y2="92" />
+            </g>
           </g>
         )}
 
