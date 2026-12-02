@@ -35,6 +35,7 @@ interface AuthContextValue {
   selectProject: (projectId: string) => Promise<void>;
   refreshProjects: () => Promise<ProjectListItem[]>;
   refreshProject: () => Promise<void>;
+  refreshUser: () => Promise<void>;
   clearActiveProject: () => void;
   logout: () => void;
 }
@@ -206,6 +207,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refreshProjects();
   }, [refreshProjects]);
 
+  const refreshUser = useCallback(async () => {
+    const meRes = await apiFetch<{ user: UserSummary }>('/api/auth/me');
+    setUser(meRes.user);
+    if (getStoredProjectId()) {
+      const usersRes = await apiFetch<UserSummary[]>('/api/users');
+      setUsers(usersRes);
+    }
+  }, []);
+
   const clearActiveProject = useCallback(() => {
     setStoredProjectId(null);
     setProject(null);
@@ -236,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         selectProject,
         refreshProjects,
         refreshProject,
+        refreshUser,
         clearActiveProject,
         logout,
       }}

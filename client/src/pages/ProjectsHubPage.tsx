@@ -114,7 +114,12 @@ export default function ProjectsHubPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/profile')}
+            className="flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-slate-100 transition text-left"
+            title="Chỉnh sửa Hồ sơ cá nhân"
+          >
             <div
               className="w-8 h-8 rounded-full text-white text-xs font-bold flex items-center justify-center"
               style={{ backgroundColor: user?.avatarColor ?? '#4F46E5' }}
@@ -123,9 +128,9 @@ export default function ProjectsHubPage() {
             </div>
             <div className="hidden sm:block leading-tight">
               <p className="text-xs font-semibold text-slate-900">{user?.name}</p>
-              <p className="text-[11px] text-slate-500">{user?.email}</p>
+              <p className="text-[11px] text-slate-500">Hồ sơ cá nhân</p>
             </div>
-          </div>
+          </button>
           <button
             type="button"
             onClick={logout}

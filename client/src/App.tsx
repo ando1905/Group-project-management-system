@@ -8,6 +8,7 @@ import DashboardPage from './pages/DashboardPage';
 import IslandPage from './pages/IslandPage';
 import JoinProjectPage from './pages/JoinProjectPage';
 import LoginPage from './pages/LoginPage';
+import ProfilePage from './pages/ProfilePage';
 import ProjectSettingsPage from './pages/ProjectSettingsPage';
 import ProjectsHubPage from './pages/ProjectsHubPage';
 import ReportsPage from './pages/ReportsPage';
@@ -65,6 +66,14 @@ export default function App() {
             element={
               <AuthGate>
                 <ProjectsHubPage />
+              </AuthGate>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <AuthGate>
+                <ProfilePage />
               </AuthGate>
             }
           />

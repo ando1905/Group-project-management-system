@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Eye, Flag, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
+import { Eye, Flag, CheckCircle2, AlertCircle, Sparkles, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { TaskDetailDrawer } from '../components/board/TaskDetailDrawer';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
@@ -11,6 +12,7 @@ export default function IslandPage() {
   const [island, setIsland] = useState<IslandSnapshot | null>(null);
   const [milestones, setMilestones] = useState<MilestoneItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [previewMode, setPreviewMode] = useState(false);
@@ -42,6 +44,17 @@ export default function IslandPage() {
     loadData();
   }, [loadData]);
 
+  const handleManualRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadData();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadData]);
+
+  useAutoRefresh(handleManualRefresh);
+
   if (loading) return <LoadingState label="Đang dựng Đảo Tiến Độ..." />;
   if (error || !island) {
     return <ErrorState message={error ?? 'Không có dữ liệu'} onRetry={loadData} />;
@@ -64,21 +77,33 @@ export default function IslandPage() {
           </p>
         </div>
 
-        {/* Demo Preview Toggle */}
-        <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-2xl px-3.5 py-2 shadow-sm">
-          <Eye className="w-4 h-4 text-indigo-600" />
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={previewMode}
-              onChange={(e) => {
-                setPreviewMode(e.target.checked);
-                if (e.target.checked) setPreviewPercent(island.completionRate);
-              }}
-              className="rounded text-indigo-600"
-            />
-            Chế độ Xem trước Demo (0% → 100%)
-          </label>
+        {/* Demo Preview Toggle + Refresh */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={handleManualRefresh}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm disabled:opacity-60"
+            title="Làm mới Đảo Tiến Độ"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Làm mới
+          </button>
+          <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-2xl px-3.5 py-2 shadow-sm">
+            <Eye className="w-4 h-4 text-indigo-600" />
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={previewMode}
+                onChange={(e) => {
+                  setPreviewMode(e.target.checked);
+                  if (e.target.checked) setPreviewPercent(island.completionRate);
+                }}
+                className="rounded text-indigo-600"
+              />
+              Chế độ Xem trước Demo (0% → 100%)
+            </label>
+          </div>
         </div>
       </div>
 

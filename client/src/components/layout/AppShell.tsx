@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   Link2,
   CheckCircle2,
+  UserCircle,
 } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
   { to: '/reviews', label: 'Đánh giá nhóm', icon: Award },
   { to: '/reports', label: 'Báo cáo AI', icon: Sparkles },
   { to: '/settings', label: 'Cài đặt dự án', icon: Settings },
+  { to: '/profile', label: 'Hồ sơ cá nhân', icon: UserCircle },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

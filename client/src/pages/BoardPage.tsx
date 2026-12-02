@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Search, KanbanSquare, List, Flag, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Search, KanbanSquare, List, Flag, Pencil, Trash2, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { BacklogTable } from '../components/board/BacklogTable';
 import { KanbanBoard } from '../components/board/KanbanBoard';
 import { TaskDetailDrawer } from '../components/board/TaskDetailDrawer';
@@ -19,6 +20,7 @@ export default function BoardPage() {
   const [tasks, setTasks] = useState<TaskListItem[]>([]);
   const [milestones, setMilestones] = useState<MilestoneItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -62,6 +64,17 @@ export default function BoardPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const handleManualRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadData();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadData]);
+
+  useAutoRefresh(handleManualRefresh);
 
   const handleMoveStatus = async (taskId: string, nextStatus: TaskStatus) => {
     const snapshot = tasks;
@@ -155,6 +168,16 @@ export default function BoardPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={handleManualRefresh}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            title="Làm mới bảng công việc"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Làm mới</span>
+          </button>
           {isLeader && (
             <button
               type="button"

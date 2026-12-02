@@ -37,6 +37,20 @@ const demoLoginSchema = z.object({
   userId: z.string().uuid('userId không hợp lệ'),
 });
 
+const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(120).optional(),
+  jobTitle: z.string().trim().min(1).max(80).optional(),
+  avatarColor: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/, 'Màu avatar phải đúng định dạng hex (#RRGGBB)')
+    .optional(),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
+  newPassword: z.string().min(6, 'Mật khẩu mới tối thiểu 6 ký tự').max(100),
+});
+
 authRouter.get(
   '/auth/config',
   asyncHandler(async (_req, res) => {
@@ -146,6 +160,55 @@ authRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     res.json({ user: req.user });
+  })
+);
+
+authRouter.patch(
+  '/auth/profile',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = updateProfileSchema.parse(req.body);
+    const updated = await prisma.user.update({
+      where: { id: req.user!.id },
+      data: {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.jobTitle !== undefined ? { jobTitle: body.jobTitle } : {}),
+        ...(body.avatarColor !== undefined ? { avatarColor: body.avatarColor } : {}),
+      },
+      select: userPublicSelect,
+    });
+
+    res.json({
+      user: {
+        ...updated,
+        role: req.user!.role,
+      },
+    });
+  })
+);
+
+authRouter.patch(
+  '/auth/password',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+    const dbUser = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!dbUser) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản');
+    }
+
+    const ok = await bcrypt.compare(currentPassword, dbUser.passwordHash);
+    if (!ok) {
+      throw new AppError(400, 'INVALID_PASSWORD', 'Mật khẩu hiện tại không đúng');
+    }
+
+    const nextHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: dbUser.id },
+      data: { passwordHash: nextHash },
+    });
+
+    res.json({ updated: true });
   })
 );
 

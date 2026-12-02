@@ -16,8 +16,10 @@ import {
   Wrench,
   Activity,
   ArrowUpRight,
+  RefreshCw,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { IslandSvgScene } from '../components/island/IslandSvgScene';
@@ -39,6 +41,7 @@ export default function DashboardPage() {
   const [island, setIsland] = useState<IslandSnapshot | null>(null);
   const [activities, setActivities] = useState<ActivityLogItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -72,6 +75,17 @@ export default function DashboardPage() {
     loadData();
   }, [loadData]);
 
+  const handleManualRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadData();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadData]);
+
+  useAutoRefresh(handleManualRefresh);
+
   if (loading) return <LoadingState label="Đang tổng hợp Dashboard đóng góp..." />;
   if (error || !contrib || !tools || !island) {
     return <ErrorState message={error ?? 'Thiếu dữ liệu'} onRetry={loadData} />;
@@ -96,6 +110,16 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={handleManualRefresh}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            title="Làm mới số liệu Dashboard"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Làm mới</span>
+          </button>
           <select
             value={milestoneId}
             onChange={(e) => setMilestoneId(e.target.value)}
